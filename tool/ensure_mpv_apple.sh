@@ -7,6 +7,8 @@
 set -euo pipefail
 platform="${1:?usage: ensure_mpv_apple.sh macos}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
+source "$root/tool/native_sdk_guard.sh"
+opx_sdk_only "$root/libs/media_kit_libs_${platform}_video/$platform/Frameworks/.fingerprint"
 # One run at a time: Mpv.xcframework is rebuilt in place.
 # Parallel callers (test processes running pod install or Gradle side by
 # side) wait here; the next one then finds the build up to date. A lock left
