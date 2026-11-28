@@ -14,6 +14,10 @@ final class Worker: @unchecked Sendable {
 
   init() {
     let thread = Thread { [self] in self.loop() }
+    // Frame rendering has UI deadlines even when a background task opens
+    // the player. Do not inherit the launcher's scheduling priority.
+    thread.name = "media_kit.video.renderer"
+    thread.qualityOfService = .userInteractive
     self.thread = thread
     thread.start()
   }
