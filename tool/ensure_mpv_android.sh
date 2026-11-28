@@ -21,6 +21,14 @@ echo $$ > "$lock/pid"
 trap 'rm -rf "$lock"' EXIT
 abis=("$@")
 [ ${#abis[@]} -gt 0 ] || abis=(arm64-v8a armeabi-v7a x86_64)
+if [ "${OPX_NATIVE_SDK_ONLY:-0}" = 1 ]; then
+  for abi in "${abis[@]}"; do
+    for lib in libmpv.so libmediakitandroidhelper.so; do
+      [ -f "$root/third_party/mpv/jniLibs/$abi/$lib" ] || { echo "Locked Android SDK lacks $abi/$lib" >&2; exit 4; }
+    done
+  done
+  exit 0
+fi
 : "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME}"
 for abi in "${abis[@]}"; do
   env -i PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:${PATH}" HOME="$HOME" \

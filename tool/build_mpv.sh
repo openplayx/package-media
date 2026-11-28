@@ -23,6 +23,8 @@ work="$root/third_party"
 deps="$work/mpv-deps/$target"
 prefix="$work/mpv/$target"
 ffmpeg="$ffmpeg_package/third_party/ffmpeg/$target"
+source "$root/tool/native_sdk_guard.sh"
+opx_sdk_only "$prefix/BUILDINFO" "$prefix/BUILD_FINGERPRINT" "$prefix/lib"
 for tool in meson ninja pkg-config python3; do
   command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 1; }
 done
