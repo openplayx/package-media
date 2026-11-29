@@ -18,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'tvos.dart';
+import 'ttml_subtitle.dart';
 
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:openplayx_playback/playback.dart';
@@ -30,6 +31,9 @@ class MpvBackend extends PlayerBackend {
   /// `{'ao': 'null'}` in tests.
   MpvBackend({Map<String, String> mpvOptions = const {}}) {
     _hrSeekDemuxerOffset = mpvOptions['hr-seek-demuxer-offset'] ?? '0';
+    _lavfProbeInfo = mpvOptions['demuxer-lavf-probe-info'];
+    _seekableCacheOption = mpvOptions['demuxer-seekable-cache'] ?? 'auto';
+    _mkvPrerollSeconds = mpvOptions['demuxer-mkv-subtitle-preroll-secs'] ?? '1';
     _ensureInitialized();
     _player = Player(
       configuration: const PlayerConfiguration(
@@ -56,6 +60,15 @@ class MpvBackend extends PlayerBackend {
       _player.stream.buffering.listen((_) => _sync()),
       _player.stream.rate.listen((_) => _sync()),
       _player.stream.volume.listen((_) => _sync()),
+      _player.stream.tracks.listen((_) {
+        unawaited(
+          _updateNativeSubtitleVisibility().catchError((Object error) {
+            if (!_disposed) {
+              debugPrint('Could not update bitmap subtitle visibility: $error');
+            }
+          }),
+        );
+      }),
       _player.stream.error.listen((message) {
         // Decoder log errors can recover (e.g. AC3 after a DVD cell seek).
         // Our media_kit fork reports fatal MPV_EVENT_END_FILE errors with
@@ -101,6 +114,11 @@ class MpvBackend extends PlayerBackend {
   bool _opened = false;
   bool _seekFromStart = false;
   late final String _hrSeekDemuxerOffset;
+  late final String? _lavfProbeInfo;
+  late final String _seekableCacheOption;
+  late final String _mkvPrerollSeconds;
+  bool _embeddedBitmapSelected = false;
+  bool _matroska = false;
   bool _ended = false;
   bool _error = false;
   bool _seekable = false;
@@ -444,12 +462,25 @@ class MpvBackend extends PlayerBackend {
         target.pathSegments.where((s) => s.isNotEmpty).lastOrNull ?? '';
     final dot = name.lastIndexOf('.');
     final ext = dot <= 0 ? '' : name.substring(dot + 1).toLowerCase();
+    _matroska = {'mkv', 'mk3d', 'webm'}.contains(ext);
+    _embeddedBitmapSelected = false;
     await _splitServer?.close();
     _splitServer = null;
     final lavfFormat = gmeExtensions.contains(ext)
         ? 'libgme'
         : (lavfFormatByExtension[ext] ?? '');
     await _native.setProperty('demuxer-lavf-format', lavfFormat);
+    // mpv skips avformat_find_stream_info for MP4 by default. FFmpeg then
+    // leaves AVFormatContext.start_time unset for leading empty edit lists:
+    // time-pos starts at 5s but seeks below 5s use a zero origin. Probe the
+    // streams so mpv rebases both playback and seeking to the same timeline.
+    await _native.setProperty(
+      'demuxer-lavf-probe-info',
+      _lavfProbeInfo ??
+          ({'mp4', 'm4v', 'mov', 'qt', 'm4a', '3gp', '3g2'}.contains(ext)
+              ? 'yes'
+              : 'auto'),
+    );
     await _native.setProperty(
       'hr-seek',
       hrSeekExtensions.contains(ext) ? 'yes' : 'default',
@@ -541,6 +572,24 @@ class MpvBackend extends PlayerBackend {
         (position.inMicroseconds / Duration.microsecondsPerSecond + 1)
             .toString(),
       );
+    } else if (_embeddedBitmapSelected) {
+      // Matroska can preroll subtitle packets without decoding all preceding
+      // video. TS/DVD need an earlier demux point to recover bitmap decoder
+      // state when the target lies in the middle of a long display set.
+      if (_matroska) {
+        final preroll = double.tryParse(_mkvPrerollSeconds) ?? 1;
+        await _native.setProperty(
+          'demuxer-mkv-subtitle-preroll-secs',
+          (preroll > 15 ? preroll : 15).toString(),
+        );
+      }
+      final configured = double.tryParse(_hrSeekDemuxerOffset) ?? 0;
+      await _native.setProperty(
+        'hr-seek-demuxer-offset',
+        (_matroska || configured > 15 ? configured : 15).toString(),
+      );
+    } else {
+      await _native.setProperty('hr-seek-demuxer-offset', _hrSeekDemuxerOffset);
     }
     await _player.seek(position);
   }
@@ -578,12 +627,18 @@ class MpvBackend extends PlayerBackend {
         ),
   ];
   @override
-  Future<void> setSubtitleTrack(int id) => _player.setSubtitleTrack(
-    _player.state.tracks.subtitle.firstWhere((t) => t.id == '$id'),
-  );
+  Future<void> setSubtitleTrack(int id) async {
+    await _player.setSubtitleTrack(
+      _player.state.tracks.subtitle.firstWhere((t) => t.id == '$id'),
+    );
+    await _updateNativeSubtitleVisibility();
+  }
+
   @override
-  Future<void> disableSubtitle() =>
-      _player.setSubtitleTrack(SubtitleTrack.no());
+  Future<void> disableSubtitle() async {
+    await _player.setSubtitleTrack(SubtitleTrack.no());
+    await _updateNativeSubtitleVisibility();
+  }
 
   @override
   bool get supportsExternalSubtitles => true;
@@ -593,6 +648,49 @@ class MpvBackend extends PlayerBackend {
   Future<void> addExternalSubtitle(Uri file) async {
     final normalized = await _normalizeExternalSubtitle(file);
     await _player.setSubtitleTrack(SubtitleTrack.uri(normalized.toString()));
+    await _updateNativeSubtitleVisibility();
+  }
+
+  Future<void> _updateNativeSubtitleVisibility() async {
+    if (_disposed) return;
+    // media_kit's Flutter subtitle overlay handles text, but has no bitmap
+    // content to draw. Its default libass=false also disables mpv's native
+    // subtitle visibility, silently hiding PGS/VobSub/DVBSub even when decoded.
+    final tracks = jsonDecode(await _native.getProperty('track-list')) as List;
+    final bitmap = tracks.cast<Map<String, dynamic>>().any(
+      (track) =>
+          track['type'] == 'sub' &&
+          track['selected'] == true &&
+          {
+            'hdmv_pgs_subtitle',
+            'dvd_subtitle',
+            'dvb_subtitle',
+            'xsub',
+          }.contains(track['codec']),
+    );
+    _embeddedBitmapSelected =
+        bitmap &&
+        tracks.cast<Map<String, dynamic>>().any(
+          (track) =>
+              track['type'] == 'sub' &&
+              track['selected'] == true &&
+              track['external'] != true,
+        );
+    if (!_disposed) {
+      await _native.setProperty('sub-visibility', bitmap ? 'yes' : 'no');
+      // A cached seek can bypass the demuxer's subtitle preroll and flush the
+      // bitmap decoder without replaying its palette/object/display packets.
+      await _native.setProperty(
+        'demuxer-seekable-cache',
+        _embeddedBitmapSelected ? 'no' : _seekableCacheOption,
+      );
+      if (!_embeddedBitmapSelected) {
+        await _native.setProperty(
+          'demuxer-mkv-subtitle-preroll-secs',
+          _mkvPrerollSeconds,
+        );
+      }
+    }
   }
 
   static const _textSubtitleExts = {
@@ -608,6 +706,7 @@ class MpvBackend extends PlayerBackend {
     'txt',
     'scc',
     'ttml',
+    'dfxp',
   };
 
   /// libmpv on Android/Windows is built without iconv/uchardet, so non-UTF-8
@@ -620,6 +719,7 @@ class MpvBackend extends PlayerBackend {
     if (dot < 0) return uri;
     final ext = path.substring(dot + 1).toLowerCase();
     if (!_textSubtitleExts.contains(ext)) return uri;
+    final isTtml = ext == 'ttml' || ext == 'dfxp';
     try {
       final src = File(path);
       if (!await src.exists()) return uri;
@@ -646,7 +746,8 @@ class MpvBackend extends PlayerBackend {
           bytes[0] == 0xEF &&
           bytes[1] == 0xBB &&
           bytes[2] == 0xBF) {
-        return uri; // Already UTF-8 with BOM
+        if (!isTtml) return uri; // Already UTF-8 with BOM
+        decoded = utf8.decode(bytes.sublist(3));
       } else {
         // 2. BOM-less UTF-16LE / UTF-16BE heuristic (ASCII timestamps have 0x00 high bytes)
         final sampleLen = bytes.length < 512 ? bytes.length : 512;
@@ -666,8 +767,9 @@ class MpvBackend extends PlayerBackend {
         // 3. Valid UTF-8 needs no transcoding
         if (decoded == null) {
           try {
-            utf8.decode(bytes, allowMalformed: false);
-            return uri;
+            final text = utf8.decode(bytes, allowMalformed: false);
+            if (!isTtml) return uri;
+            decoded = text;
           } on FormatException {
             // 4. Non-UTF-8 8-bit encoding: try GBK/GB18030 first, then charset detector
             try {
@@ -682,8 +784,9 @@ class MpvBackend extends PlayerBackend {
         }
       }
 
+      if (isTtml) decoded = ttmlToWebVtt(decoded);
       final tmpDir = await Directory.systemTemp.createTemp('opx-sub-utf8-');
-      final out = File('${tmpDir.path}/normalized.$ext');
+      final out = File('${tmpDir.path}/normalized.${isTtml ? 'vtt' : ext}');
       await out.writeAsBytes(utf8.encode(decoded), flush: true);
       _tempSubtitles.add(out);
       return out.uri;
@@ -718,8 +821,11 @@ class MpvBackend extends PlayerBackend {
       _native.setProperty('sub-delay', (delay.inMicroseconds / 1e6).toString());
 
   @override
-  Future<Uint8List> takeSnapshot() async {
-    final png = await _player.screenshot(format: 'image/png');
+  Future<Uint8List> takeSnapshot({bool includeSubtitles = false}) async {
+    final png = await _player.screenshot(
+      format: 'image/png',
+      includeLibassSubtitles: includeSubtitles,
+    );
     if (png == null) throw StateError('No video frame to snapshot');
     return png;
   }

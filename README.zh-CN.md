@@ -103,6 +103,27 @@ mpv 用空音频输出播放（不出声），用 FFmpeg 的 `astats` 滤镜（�
 
 macOS/Linux 的 mpv 构建静态链接固定版本的 libbluray 1.5.0（附带 libudfread）、libdvdread 7.1.1 和 libdvdnav 7.0.0。仅验收未加密本地目录的主片与 Seek，不提供 BD-J 菜单或解密库。其他平台尚未启用这组依赖；Linux 构建与播放需要独立验证。依赖来源和 SHA-256 在 `tool/mpv-deps.tsv`，许可文本在 `LICENSES/`。
 
+### 字幕同步回归（ALL-392）
+
+清单为 `formats/subtitle-sync-tests.json`（3,733 条）。`tool/test_subtitle_sync.sh` 默认排除 12 条 `asr_alignment`；报告中的 `selected`、`executed` 和 `missing` 应与本次选择范围一起解读。缺失、重复、未知结果或执行错误均不能通过门禁。`--resume` 只接受同一设备、代码、素材与操作配置的结果，旧报告或修改代码后的结果需使用新目录重跑。
+
+修复旧素材时可建立独立验证目录，保留原素材包和 Release 快照。先重建确实含 10-bit PQ/BT.2020 标记的 HDR10 视频，再重封装内嵌字幕；`--embedded-only` 复用索引中的视频和字幕，不重新编码普通视频。限定 `--only` 时保留未选中素材的索引。
+
+```sh
+mkdir -p build/subtitle-sync-assets
+cp ../materials/subtitle-sync/generated-index.json build/subtitle-sync-assets/
+python3 tool/generate_subtitle_sync_assets.py --out build/subtitle-sync-assets --force --no-embedded --only v-edge-4k60-hevc-10bit-hdr10
+python3 tool/generate_subtitle_sync_assets.py --out build/subtitle-sync-assets --embedded-only --force
+tool/test_subtitle_sync.sh --platform android --device <id> --allow-physical-device --assets build/subtitle-sync-assets --profile smoke
+tool/test_subtitle_sync.sh --platform ios --device <id> --allow-physical-device --assets build/subtitle-sync-assets --only '*sub-ttml*,*v-mp4-offset-5s*,*pgs_long_cue*,*dvbsub*,*disc_dvdsub*,*pts-discontinuity*'
+```
+
+本地 TTML/DFXP 外挂字幕先按原编码归一化，再转换为 WebVTT 临时文件；支持常用时钟、帧、tick、父级偏移和 `dur`，不实现完整 TTML 排版、顺序时间容器或带独立时间的 span。图形字幕由 mpv 原生绘制，文本继续使用 Flutter 字幕层。内嵌图形字幕 Seek 禁用可跳过字幕预读的缓存捷径，默认预读 15 秒；更长显示集需要有效的容器索引或更长预读参数。
+
+MPEG-TS 断层时间戳使用连续时间轴及关键帧字节索引。首次向尚未读取的位置 Seek 可能需要先解复用前面的数据，耗时受文件大小和传输速度影响，扫描期间检查取消信号。Apple OpenGL 宿主显式使用 `gpu` 渲染器，避开 `gpu-next` 的字幕贴图崩溃。
+
+画面门禁在实际 SAR/DAR 对应的视频区域采样，并与同一源视频的有限时间窗口比较；HDR 仅对颜色矩阵与亮度偏移进行校准，仍检查空间结构及紫、绿、黑屏。图形字幕通过同一暂停画面上显示/隐藏字幕的差异验证，避免把测试图案的运动当作字幕。标准文本用例还核对 CUE 编号，防止两秒周期的错位字幕仅靠时间戳误通过。
+
 ### 已知问题
 
 - 同一进程中播放过 AC3 之后，Yamaha ADPCM（`.mmf`）解码出的音量会低约 23 dB，原因待查。

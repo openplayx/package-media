@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import fnmatch
+import functools
 import json
 import os
 import pathlib
@@ -480,7 +481,7 @@ def generate_video_asset(v: dict, out_dir: pathlib.Path, skip_existing: bool = T
     dur = v["duration_sec"]
     size = v["size"]
     fps_expr = parse_fps_expr(v["fps"])
-    cues = cues_for_duration(dur)
+    cues = cues_for_duration(dur, v.get('content_pattern', 'standard'))
 
     # Determine target path
     if ext in ("m3u8", "mpd"):
@@ -499,7 +500,8 @@ def generate_video_asset(v: dict, out_dir: pathlib.Path, skip_existing: bool = T
         out_dir.mkdir(parents=True, exist_ok=True)
         out_path = out_dir / f"{vid}.{ext}"
 
-    if skip_existing and out_path.is_file() and out_path.stat().st_size > 0:
+    if (skip_existing and out_path.is_file() and out_path.stat().st_size > 0
+            and ('hdr10_pq_bt2020' not in v['timestamp_features'] or hdr10_signal_valid(out_path))):
         return {"id": vid, "status": "ok", "path": str(out_path), "bytes": out_path.stat().st_size, "cached": True}
 
     with tempfile.TemporaryDirectory() as td:
@@ -594,11 +596,15 @@ def generate_video_asset(v: dict, out_dir: pathlib.Path, skip_existing: bool = T
         if ext == "iso":
             # Build a DVD-Video ISO (or VOB-backed ISO) with dvdauthor + hdiutil
             vob_tmp = td_path / "dvd_src.mpg"
+            dvd_subs = td_path / 'dvd.sup'
+            write_pgs_sup(dvd_subs, cues, width=720, height=576)
             vf = build_flash_vf("720x576", cues)
             r = run_cmd([
-                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", '-copyts',
                 "-f", "lavfi", "-i", f"testsrc2=size=720x576:rate=25:duration={dur}",
-                "-i", str(wav), "-vf", vf, "-target", "pal-dvd", "-c:a", "ac3", "-b:a", "192k", str(vob_tmp),
+                "-i", str(wav), '-fix_sub_duration', '-i', str(dvd_subs),
+                '-map', '0:v:0', '-map', '1:a:0', '-map', '2:s:0',
+                "-vf", vf, "-target", "pal-dvd", "-c:a", "ac3", "-b:a", "192k", '-c:s', 'dvdsub', str(vob_tmp),
             ])
             if r.returncode != 0:
                 return {"id": vid, "status": "error", "error": r.stderr.strip()}
@@ -609,7 +615,7 @@ def generate_video_asset(v: dict, out_dir: pathlib.Path, skip_existing: bool = T
             r2 = subprocess.run(["dvdauthor", "-o", str(dvd_dir), "-T"], env=env, capture_output=True, text=True)
             if r1.returncode != 0 or r2.returncode != 0:
                 return {"id": vid, "status": "error", "error": f"dvdauthor failed: {r1.stderr} {r2.stderr}".strip()}
-            r3 = run_cmd(["hdiutil", "makehybrid", "-udf", "-udf-volume-name", "OPX_SUB_DVD", "-o", str(out_path), str(dvd_dir)])
+            r3 = run_cmd(["hdiutil", "makehybrid", '-ov', "-udf", "-udf-volume-name", "OPX_SUB_DVD", "-o", str(out_path), str(dvd_dir)])
             if r3.returncode != 0:
                 return {"id": vid, "status": "error", "error": f"hdiutil failed: {r3.stderr.strip()}"}
             return {"id": vid, "status": "ok", "path": str(out_path), "bytes": out_path.stat().st_size}
@@ -763,11 +769,45 @@ def generate_video_asset(v: dict, out_dir: pathlib.Path, skip_existing: bool = T
         if dur >= 1800:
             cleaned_hint += ["-crf", "32", "-g", "240"]
 
+        if 'hdr10_pq_bt2020' in v['timestamp_features']:
+            # Set x265's VUI explicitly. Some FFmpeg/x265 combinations retain
+            # only colormatrix from the generic -color_* flags, silently
+            # producing SDR/unknown-transfer video for the HDR10 fixture.
+            vui = 'colorprim=9:transfer=16:colormatrix=9:hdr10=1'
+            if '-x265-params' in cleaned_hint:
+                pos = cleaned_hint.index('-x265-params') + 1
+                cleaned_hint[pos] += ':' + vui
+            else:
+                cleaned_hint += ['-x265-params', vui]
+
         cmd += cleaned_hint + [str(out_path)]
         r = run_cmd(cmd, timeout=600)
         if r.returncode != 0:
             return {"id": vid, "status": "error", "error": r.stderr.strip(), "cmd": " ".join(cmd)}
+        if 'hdr10_pq_bt2020' in v['timestamp_features'] and not hdr10_signal_valid(out_path):
+            return {'id': vid, 'status': 'error', 'error': 'HDR10 fixture lacks 10-bit PQ/BT.2020 signal metadata'}
         return {"id": vid, "status": "ok", "path": str(out_path), "bytes": out_path.stat().st_size}
+
+
+def hdr10_signal_valid(path: pathlib.Path) -> bool:
+    probe = run_cmd(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+        '-show_entries', 'stream=pix_fmt,color_transfer,color_primaries,color_space', '-of', 'json', str(path)])
+    if probe.returncode:
+        return False
+    streams = json.loads(probe.stdout).get('streams', [])
+    return bool(streams and streams[0].get('pix_fmt') == 'yuv420p10le'
+                and streams[0].get('color_transfer') == 'smpte2084'
+                and streams[0].get('color_primaries') == 'bt2020'
+                and streams[0].get('color_space') == 'bt2020nc')
+
+
+@functools.lru_cache(maxsize=256)
+def media_start_time(path: str, modified_ns: int) -> float:
+    del modified_ns
+    probe = run_cmd(['ffprobe', '-v', 'error', '-show_entries', 'format=start_time', '-of', 'json', path])
+    if probe.returncode:
+        raise RuntimeError(probe.stderr.strip())
+    return float(json.loads(probe.stdout).get('format', {}).get('start_time', 0))
 
 
 def generate_embedded_case(c: dict, video_paths: dict[str, str], sub_dir: pathlib.Path, out_dir: pathlib.Path, videos_map: dict[str, dict], skip_existing: bool = True) -> dict:
@@ -780,6 +820,11 @@ def generate_embedded_case(c: dict, video_paths: dict[str, str], sub_dir: pathli
     dur = v["duration_sec"]
     pattern = c.get("content_pattern", "standard")
     emb_codecs = c["embedded_codecs"]
+
+    if ext == 'iso' and 'dvd_subtitle' in emb_codecs:
+        # The base ISO used to contain no SPU tracks, despite these cases
+        # claiming embedded DVDSub coverage. Author each content pattern.
+        return generate_video_asset({**v, 'id': cid, 'content_pattern': pattern}, out_dir, skip_existing)
 
     # Skip special non-muxable containers like ISO/HLS/DASH (handled directly in stream/disc dir)
     if ext in ("m3u8", "mpd", "iso", "bluray", "001"):
@@ -797,7 +842,11 @@ def generate_embedded_case(c: dict, video_paths: dict[str, str], sub_dir: pathli
     pgs_file = sub_dir / (f"sub-edge-long-cue-pgs.sup" if pattern == "long_cue_2s_to_12s" else f"sub-pgs{suffix}.sup")
     ttml_file = sub_dir / f"sub-ttml{suffix}.ttml"
 
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src_video)]
+    # Without copyts FFmpeg subtracts each input's start_time separately.
+    # A PGS stream whose first cue is 2s would then be muxed at 0s, while the
+    # video remains at 0s. Preserve the common media timeline (including the
+    # explicit subtitle offsets below) rather than erasing the first cue gap.
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-copyts", "-i", str(src_video)]
     maps = ["-map", "0:v"]
     if v["audio_codec"] is not None:
         maps.append("-map")
@@ -806,15 +855,10 @@ def generate_embedded_case(c: dict, video_paths: dict[str, str], sub_dir: pathli
     # When remuxing a video whose PTS already starts at a non-zero offset
     # (e.g. start_time=3600s), shift the subtitle input to match the video's
     # timeline instead of shifting the whole output twice.
-    sub_itsoffset: list[str] = []
-    if "start_time_3600s" in v["timestamp_features"]:
-        sub_itsoffset = ["-itsoffset", "3600"]
-    elif "start_time_10s" in v["timestamp_features"]:
-        sub_itsoffset = ["-itsoffset", "10"]
-    elif "start_time_5s" in v["timestamp_features"]:
-        sub_itsoffset = ["-itsoffset", "5"]
-    elif "pts_33bit_wraparound" in v["timestamp_features"]:
-        sub_itsoffset = ["-itsoffset", "95438"]
+    # Include muxer lead-in (e.g. MPEG-TS's 1.4s), not just the nominal test
+    # offset. Otherwise subtitles are 1.4s early after a copyts remux.
+    start = media_start_time(str(src_video), src_video.stat().st_mtime_ns)
+    sub_itsoffset = ['-itsoffset', str(start)] if start else []
 
     sub_args = []
     for idx, scodec in enumerate(emb_codecs):
@@ -838,10 +882,10 @@ def generate_embedded_case(c: dict, video_paths: dict[str, str], sub_dir: pathli
             cmd += [*sub_itsoffset, "-i", str(pgs_file)]
             sub_args += [f"-c:s:{idx}", "copy"]
         elif scodec == "dvd_subtitle":
-            cmd += [*sub_itsoffset, "-i", str(pgs_file)]
+            cmd += [*sub_itsoffset, "-fix_sub_duration", "-i", str(pgs_file)]
             sub_args += [f"-c:s:{idx}", "dvdsub"]
         elif scodec == "dvb_subtitle":
-            cmd += [*sub_itsoffset, "-i", str(pgs_file)]
+            cmd += [*sub_itsoffset, "-fix_sub_duration", "-i", str(pgs_file)]
             sub_args += [f"-c:s:{idx}", "dvbsub"]
         elif scodec == "xsub":
             vobsub_idx = sub_dir / f"sub-vobsub{suffix}.idx"
@@ -892,17 +936,31 @@ def main() -> int:
     ap.add_argument("--only", default="", help="Comma-separated globs to filter video IDs")
     ap.add_argument("--workers", type=int, default=max(2, (os.cpu_count() or 4) // 2))
     ap.add_argument("--no-embedded", action="store_true", help="Skip embedded_matrix muxing")
+    ap.add_argument("--embedded-only", action="store_true", help="Remux embedded subtitles using existing indexed videos and subtitle templates")
     ap.add_argument("--force", action="store_true", help="Overwrite existing files")
     args = ap.parse_args()
+    if args.embedded_only and args.no_embedded:
+        ap.error('--embedded-only and --no-embedded cannot be combined')
 
     t0 = time.time()
     doc = json.loads(args.manifest.read_text(encoding="utf-8"))
     out_root = args.out.resolve()
+    index_path = out_root / 'generated-index.json'
+    previous = json.loads(index_path.read_text(encoding='utf-8')) if index_path.is_file() else {}
+    if args.embedded_only and not previous:
+        ap.error('--embedded-only requires an existing generated-index.json')
     vid_dir = out_root / "videos"
     sub_dir = out_root / "subtitles"
     emb_dir = out_root / "embedded"
     for d in (vid_dir, sub_dir, emb_dir):
         d.mkdir(parents=True, exist_ok=True)
+    if args.embedded_only:
+        # An index copied to a separate verification directory may still point
+        # to the original templates. Reuse those paths without regenerating.
+        template = previous.get('subtitles', {}).get('sub-srt-utf8', {})
+        if template.get('status') != 'ok' or not pathlib.Path(template.get('path', '')).is_file():
+            ap.error('--embedded-only requires indexed subtitle templates')
+        sub_dir = pathlib.Path(template['path']).parent
 
     patterns = [p.strip() for p in args.only.split(",") if p.strip()]
     videos_list = doc["videos"]
@@ -913,7 +971,9 @@ def main() -> int:
     # 1. Generate all external & negative subtitles (15s + 60s)
     print(f"[1/3] Generating {len(doc['external_subtitles']) + len(doc['negative_subtitles'])} subtitle templates (15s + 60s)...")
     sub_results = {}
-    for s in doc["external_subtitles"] + doc["negative_subtitles"]:
+    if args.embedded_only:
+        sub_results = dict(previous.get('subtitles', {}))
+    for s in ([] if args.embedded_only else doc["external_subtitles"] + doc["negative_subtitles"]):
         for dur in (15, 60):
             if s.get("content_pattern", "standard") != "standard" and dur == 60:
                 continue
@@ -931,7 +991,11 @@ def main() -> int:
     print(f"[2/3] Generating {len(videos_list)} base video assets using {args.workers} workers...")
     vid_results = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futs = {ex.submit(generate_video_asset, v, vid_dir, not args.force): v["id"] for v in videos_list}
+        if args.embedded_only:
+            vid_results = {v['id']: previous.get('videos', {}).get(v['id'],
+                {'id': v['id'], 'status': 'error', 'error': 'missing indexed video'}) for v in videos_list}
+        futs = {ex.submit(generate_video_asset, v, vid_dir, not args.force): v["id"]
+                for v in ([] if args.embedded_only else videos_list)}
         done = 0
         for fut in concurrent.futures.as_completed(futs):
             res = fut.result()
@@ -967,6 +1031,11 @@ def main() -> int:
     else:
         emb_err = []
 
+    # A focused regeneration must keep all unselected assets discoverable.
+    if patterns or args.embedded_only or args.no_embedded:
+        vid_results = {**previous.get('videos', {}), **vid_results}
+        emb_results = {**previous.get('embedded', {}), **emb_results}
+
     total_bytes = sum(f.stat().st_size for f in out_root.rglob("*") if f.is_file() and f.name != "generated-index.json")
     index = {
         "manifest": str(args.manifest),
@@ -986,7 +1055,6 @@ def main() -> int:
         "videos": vid_results,
         "embedded": emb_results,
     }
-    index_path = out_root / "generated-index.json"
     index_path.write_text(json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\nDone in {index['elapsed_sec']}s | Total disk size: {index['total_mb']} MB | Index: {index_path}")
     return 1 if (sub_err or vid_err or emb_err) else 0

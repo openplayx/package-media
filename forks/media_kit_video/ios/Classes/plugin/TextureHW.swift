@@ -73,6 +73,10 @@ public class TextureHW: NSObject, FlutterTexture, ResizableTextureProtocol {
     let api = UnsafeMutableRawPointer(
       mutating: (MPV_RENDER_API_TYPE_OPENGL as NSString).utf8String
     )
+    // The gpu-next/libplacebo overlay texture path crashes on iOS GLES when
+    // PGS/VobSub first becomes visible (pl_tex_recreate/update_overlays).
+    // The classic gpu renderer supports bitmap overlays on this GLES context.
+    let renderer = UnsafeMutableRawPointer(mutating: ("gpu" as NSString).utf8String)
     var procAddress = mpv_opengl_init_params(
       get_proc_address: {
         (ctx, name) in
@@ -85,6 +89,7 @@ public class TextureHW: NSObject, FlutterTexture, ResizableTextureProtocol {
       procAddress in
       return [
         mpv_render_param(type: MPV_RENDER_PARAM_API_TYPE, data: api),
+        mpv_render_param(type: MPV_RENDER_PARAM_RENDERER, data: renderer),
         mpv_render_param(
           type: MPV_RENDER_PARAM_OPENGL_INIT_PARAMS,
           data: procAddress.baseAddress.map {

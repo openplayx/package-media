@@ -29,7 +29,7 @@ for tool in meson ninja pkg-config python3; do
   command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 1; }
 done
 
-fingerprint="$( { echo "$target"; cat "$0" "$root/tool/mpv-deps.tsv" "$root"/tool/patches/mpv-*.patch; cat "$ffmpeg/BUILD_FINGERPRINT" 2>/dev/null || true; } |
+fingerprint="$( { echo "$target"; cat "$0" "$root/tool/mpv-deps.tsv" "$root"/tool/patches/mpv-*.patch "$root"/tool/native/*.h; cat "$ffmpeg/BUILD_FINGERPRINT" 2>/dev/null || true; } |
   { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d ' ' -f 1)"
 # Windows: libmpv staged inside libs/media_kit_libs_windows_video (its CMake
 # looks there; see below).
@@ -322,6 +322,7 @@ mpv_src="$(fetch mpv)"
 for patch in "$root"/tool/patches/mpv-*.patch; do
   patch -d "$mpv_src" -p1 --quiet < "$patch"
 done
+cp "$root/tool/native/opx_ts_timeline.h" "$mpv_src/demux/"
 if ! { meson setup "$(tp "$mpv_build")" "$(tp "$mpv_src")" --cross-file "$(tp "$cross")" --prefix="$(tp "$prefix")" --libdir=lib \
     --buildtype=release --default-library=shared ${prefer_static} \
     -Dlibmpv=true -Dcplayer=false -Dtests=false -Dfuzzers=false \

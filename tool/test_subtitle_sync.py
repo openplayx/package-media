@@ -20,16 +20,19 @@ import collections
 import contextlib
 import datetime
 import fnmatch
+import hashlib
 import json
 import pathlib
 import shutil
 import subprocess
 import sys
+import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tool"))
 
 from material_transport import AndroidMaterials, LanMaterials  # noqa: E402
+from subtitle_reference import reference_grids  # noqa: E402
 from test_materials import (  # noqa: E402
     DESKTOP_PLATFORMS,
     PLATFORMS,
@@ -45,6 +48,9 @@ SMOKE_CASE_IDS = {
     "ext__v-mp4-h264-aac__sub-srt-utf8",
     "ext__v-mp4-h264-aac__sub-ass",
     "ext__v-mp4-h264-aac__sub-vtt",
+    "ext__v-mp4-h264-aac__sub-ttml",
+    "ext__v-mp4-offset-5s__sub-srt-utf8",
+    "ext__v-edge-pts-discontinuity-ts__sub-srt-utf8",
     "ext__v-mp4-h264-aac__sub-mks",
     "ext__v-mp4-h264-aac__sub-vobsub",
     "ext__v-mp4-h264-aac__sub-pgs",
@@ -55,6 +61,8 @@ SMOKE_CASE_IDS = {
     "ext__v-mp4-fps-23_976__sub-srt-utf8",
     "ext__v-mp4-h264-aac__sub-edge-long-cue-srt",
     "emb__v-mkv-h264-aac__subrip",
+    "emb__v-mkv-h264-aac__pgs_long_cue",
+    "emb__v-special-disc-dvd-iso__disc_dvdsub_long_cue",
     "emb__v-mp4-h264-aac__mov_text",
     "emb__v-ts-offset-3600s__dvbsub",
     "neg__v-mp4-h264-aac__neg-srt-offset-plus500ms",
@@ -95,7 +103,7 @@ def resolve_case_sample(case: dict, doc: dict, index: dict, ops_override: list[s
         return {"id": cid, "suite": suite, "status": "error", "error": f"missing subtitle asset {case['subtitle_id']}"}
 
     ops = ops_override if ops_override is not None else case.get("operation_profiles", ["op_baseline_playback"])
-    return {
+    sample = {
         "id": cid,
         "suite": suite,
         "video_id": case["video_id"],
@@ -113,6 +121,29 @@ def resolve_case_sample(case: dict, doc: dict, index: dict, ops_override: list[s
         "tolerance_ms": case.get("tolerance_ms", 100),
         "status": "ok",
     }
+    asset_paths = [pathlib.Path(video_path)]
+    if sub_path:
+        asset_paths.append(pathlib.Path(sub_path))
+        if pathlib.Path(sub_path).suffix.lower() == '.idx':
+            asset_paths.append(pathlib.Path(sub_path).with_suffix('.sub'))
+    if v['ext'] in ('m3u8', 'mpd'):
+        asset_paths.extend(p for p in pathlib.Path(video_path).parent.rglob('*') if p.is_file())
+    sample['asset_revision'] = []
+    for path in sorted(set(asset_paths)):
+        if path.is_file():
+            info = path.stat()
+            sample['asset_revision'].append([str(path), info.st_size, info.st_mtime_ns])
+    # The testsrc2 pattern changes with raster size and time. Decode a gold
+    # grid from the original base video so PAL and paused bitmap seeks do not
+    # compare against a moving 640x360 frame from a different moment.
+    reference_path = pathlib.Path(index.get('videos', {}).get(case['video_id'], {}).get('path', video_path))
+    try:
+        sample['reference_grids'] = reference_grids(str(reference_path), reference_path.stat().st_mtime_ns)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        # Discs/split volumes may not be readable by the CLI decoder. Their
+        # existing procedural grid remains a gate, with the fallback recorded.
+        sample['reference_warning'] = str(exc)
+    return sample
 
 
 def stage_for_transport(sample: dict, transport: AndroidMaterials | None) -> dict:
@@ -183,15 +214,30 @@ def select_cases(doc: dict, args: argparse.Namespace) -> list[dict]:
     return cases
 
 
-def write_report(report_dir: pathlib.Path, platform: str, engine: str, device: dict, records: list[dict], errors: list[str]) -> bool:
+def write_report(report_dir: pathlib.Path, platform: str, engine: str, device: dict, records: list[dict], errors: list[str], expected: list[dict] | None = None) -> bool:
+    records = list(records)
+    errors = list(errors)
+    seen = collections.Counter(r['id'] for r in records)
+    for cid, count in seen.items():
+        if count > 1:
+            errors.append(f'duplicate result: {cid} ({count})')
+    if expected is not None:
+        wanted = {c['id'] for c in expected}
+        for cid in seen.keys() - wanted:
+            errors.append(f'unexpected result: {cid}')
+        for case in expected:
+            if case['id'] not in seen:
+                records.append({**case, 'result': 'missing', 'failures': ['selected case did not produce a result']})
     counts = dict(collections.Counter(r.get("result", "missing") for r in records))
-    passed = not errors and counts.get("failed", 0) == 0 and counts.get("missing", 0) == 0 and len(records) > 0
+    passed = not errors and bool(records) and all(r.get('result') == 'passed' for r in records)
     summary = {
         "platform": platform,
         "engine": engine,
         "device": device,
         "overall": "passed" if passed else "failed",
         "total": len(records),
+        "selected": len(expected) if expected is not None else len(records),
+        "executed": sum(r.get('result') != 'missing' for r in records),
         "counts": counts,
         "errors": errors,
         "results": records,
@@ -231,6 +277,26 @@ def write_report(report_dir: pathlib.Path, platform: str, engine: str, device: d
     return passed
 
 
+def run_fingerprint(samples: list[dict], platform: str, engine: str, device: str) -> str:
+    digest = hashlib.sha256(json.dumps([platform, engine, device, samples], sort_keys=True,
+                                      ensure_ascii=False).encode('utf-8'))
+    sources = [ROOT / 'lib/src/mpv_backend.dart', ROOT / 'lib/src/ttml_subtitle.dart',
+               ROOT / 'example/integration_test/subtitle_sync_test.dart',
+               ROOT / 'example/integration_test/subtitle_reference.dart', pathlib.Path(__file__),
+               ROOT / 'example/integration_test/subtitle_expectations.dart',
+               ROOT / 'tool/subtitle_reference.py', ROOT / 'tool/generate_subtitle_sync_assets.py',
+               ROOT / 'tool/build_mpv.sh']
+    sources += sorted((ROOT / 'tool/patches').glob('mpv-*.patch'))
+    sources += sorted((ROOT / 'tool/native').glob('*.h'))
+    sources += sorted((ROOT / 'forks/media_kit_video').glob('*/Classes/plugin/TextureHW.swift'))
+    sources += sorted((ROOT / 'forks/media_kit_video').glob('*/Headers/mpv/render.h'))
+    for path in sources:
+        if path.is_file():
+            digest.update(str(path.relative_to(ROOT)).encode('utf-8'))
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--platform", choices=sorted(PLATFORMS), default="macos")
@@ -250,6 +316,8 @@ def main() -> int:
     ap.add_argument("--allow-physical-device", action="store_true")
     ap.add_argument("--dry-run", action="store_true", help="Resolve cases and print summary without launching Flutter")
     args = ap.parse_args()
+    if args.batch_size < 1 or args.timeout < 1:
+        ap.error('batch-size and timeout must be positive')
 
     doc = json.loads(args.manifest.read_text(encoding="utf-8"))
     index_path = args.assets.resolve() / "generated-index.json"
@@ -269,10 +337,10 @@ def main() -> int:
         ok = sum(1 for r in resolved if r["status"] == "ok")
         print(f"Dry-run ({args.platform}/{args.engine}/{args.profile}): {ok}/{len(resolved)} ready")
         for r in resolved[:10]:
-            print(f"  - {r['id']} ({r['subtitle_delivery']}:{r['subtitle_format']}) ops={len(r.get('operation_profiles', []))}")
+            print(f"  - {r['id']} ({r.get('subtitle_delivery', 'unavailable')}:{r.get('subtitle_format', 'unavailable')}) ops={len(r.get('operation_profiles', []))}")
         if len(resolved) > 10:
             print(f"  ... and {len(resolved) - 10} more")
-        return 0
+        return 0 if ok == len(resolved) else 1
 
     device = resolve_device(args.platform, args.device, allow_physical=args.allow_physical_device)
     project_dir = prepare_project(args.platform, args.project_dir)
@@ -280,6 +348,16 @@ def main() -> int:
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     report_dir = (args.resume or args.report_dir or ROOT / "build/subtitle-sync-tests" / f"{args.platform}-{args.engine}-{stamp}").resolve()
     report_dir.mkdir(parents=True, exist_ok=True)
+    fingerprint = run_fingerprint(resolved, args.platform, args.engine, device['id'])
+    run_file = report_dir / 'run.json'
+    if args.resume:
+        previous_run = json.loads(run_file.read_text()) if run_file.is_file() else {}
+        if previous_run.get('fingerprint') != fingerprint:
+            print('Cannot resume: sources, samples, options or device changed. Use a new report directory.', file=sys.stderr)
+            return 2
+    else:
+        run_file.write_text(json.dumps({'fingerprint': fingerprint, 'platform': args.platform,
+            'engine': args.engine, 'device': device['id'], 'selected': len(resolved)}, indent=2) + '\n')
 
     adb_bin = shutil.which("adb") or str(pathlib.Path.home() / "Library/Android/sdk/platform-tools/adb")
 
@@ -301,10 +379,13 @@ def main() -> int:
             if args.resume and res_file.is_file():
                 try:
                     prev = json.loads(res_file.read_text(encoding="utf-8")).get("results", [])
-                    if prev:
+                    expected_ids = {s['id'] for s in staged[start:start + args.batch_size]}
+                    previous_ids = [r['id'] for r in prev]
+                    if (len(previous_ids) == len(expected_ids) and set(previous_ids) == expected_ids
+                            and all(r.get('result') in ('passed', 'failed') for r in prev)):
                         all_records.extend(prev)
                         continue
-                except ValueError:
+                except (ValueError, TypeError, KeyError):
                     pass
 
             batch = staged[start:start + args.batch_size]
@@ -314,8 +395,9 @@ def main() -> int:
             if args.platform in DESKTOP_PLATFORMS:
                 sample_define = f"--dart-define=OPX_SUBSYNC_SAMPLES={batch_file}"
             else:
-                b64 = base64.b64encode(batch_file.read_bytes()).decode("ascii")
-                sample_define = f"--dart-define=OPX_SUBSYNC_SAMPLES_B64={b64}"
+                payload = json.dumps({'samples': batch}, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+                b64 = base64.b64encode(zlib.compress(payload)).decode("ascii")
+                sample_define = f"--dart-define=OPX_SUBSYNC_SAMPLES_ZLIB_B64={b64}"
 
             cmd = [
                 "flutter", "test", "integration_test/subtitle_sync_test.dart",
@@ -355,7 +437,7 @@ def main() -> int:
                 errors.append(f"batch-{batch_idx:04d}: {exc}")
                 break
 
-    ok = write_report(report_dir, args.platform, args.engine, device, all_records, errors)
+    ok = write_report(report_dir, args.platform, args.engine, device, all_records, errors, expected=resolved)
     return 0 if ok else 1
 
 

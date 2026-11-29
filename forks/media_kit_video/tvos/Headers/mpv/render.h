@@ -421,6 +421,8 @@ typedef enum mpv_render_param_type {
      * See MPV_RENDER_PARAM_SW_STRIDE for alignment requirements.
      */
     MPV_RENDER_PARAM_SW_POINTER = 20,
+    /** Renderer selection supported by OpenPlayX's pinned libmpv. Type: char*. */
+    MPV_RENDER_PARAM_RENDERER = 23,
 } mpv_render_param_type;
 
 /**

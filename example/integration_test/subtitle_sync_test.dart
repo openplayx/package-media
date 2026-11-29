@@ -25,15 +25,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:integration_test/integration_test.dart';
 import 'package:openplayx_media/openplayx_media.dart';
+import 'subtitle_reference.dart';
+import 'subtitle_expectations.dart';
 
 const _samplesPath = String.fromEnvironment('OPX_SUBSYNC_SAMPLES');
 const _samplesBase64 = String.fromEnvironment('OPX_SUBSYNC_SAMPLES_B64');
+const _samplesZlib = String.fromEnvironment('OPX_SUBSYNC_SAMPLES_ZLIB_B64');
 const _reportPath = String.fromEnvironment('OPX_REPORT');
 const _engine = String.fromEnvironment('OPX_ENGINE', defaultValue: 'auto');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  if (_samplesPath.isEmpty && _samplesBase64.isEmpty) {
+  if (_samplesPath.isEmpty && _samplesBase64.isEmpty && _samplesZlib.isEmpty) {
     test('subtitle sync samples are configured', () {
       fail('OPX_SUBSYNC_SAMPLES is not set; run tool/test_subtitle_sync.sh');
     });
@@ -41,7 +44,9 @@ void main() {
   }
 
   final payload = jsonDecode(
-    _samplesBase64.isNotEmpty
+    _samplesZlib.isNotEmpty
+        ? utf8.decode(zlib.decode(base64.decode(_samplesZlib)))
+        : _samplesBase64.isNotEmpty
         ? utf8.decode(base64.decode(_samplesBase64))
         : File(_samplesPath).readAsStringSync(),
   ) as Map<String, dynamic>;
@@ -145,6 +150,7 @@ class _CueProbe {
     this.timePosMs,
     this.deltaMs,
     this.bottomMeanDiff,
+    this.cueIdentityMatches,
   });
 
   final bool active;
@@ -154,6 +160,7 @@ class _CueProbe {
   final int? timePosMs;
   final int? deltaMs;
   final double? bottomMeanDiff;
+  final bool? cueIdentityMatches;
 
   Map<String, Object?> toJson() => {
     'active': active,
@@ -162,6 +169,7 @@ class _CueProbe {
     if (subEndMs != null) 'sub_end_ms': subEndMs,
     if (timePosMs != null) 'time_pos_ms': timePosMs,
     if (deltaMs != null) 'delta_ms': deltaMs,
+    if (cueIdentityMatches != null) 'cue_identity_matches': cueIdentityMatches,
     if (bottomMeanDiff != null) 'bottom_diff': double.parse(bottomMeanDiff!.toStringAsFixed(2)),
   };
 }
@@ -339,13 +347,36 @@ class _SubtitleSyncCheck {
     // and H.264/HEVC macroblock corruption / 花屏 via 16x9 testsrc2 reference MAD).
     final videoId = sample['video_id'] as String? ?? '';
     final checkRefGrid = !videoId.contains('rotate') && !videoId.contains('amv');
+    final grids = sample['reference_grids'] as Map?;
+    final startGrids = (grids?['start'] as List?)?.map((g) => (g as List).cast<int>()).toList() ?? [_testsrc2RefGrid16x9];
+    final seekGrids = (grids?['seek'] as List?)?.map((g) => (g as List).cast<int>()).toList() ?? [_testsrc2RefGrid16x9];
+    metrics['reference_source'] = grids == null ? 'procedural_fallback' : 'decoded_base_video';
+    if (sample['reference_warning'] != null) metrics['reference_warning'] = sample['reference_warning'];
+    var displayAspect = backend.value.videoSize?.aspectRatio ?? 16 / 9;
+    var hdrTransfer = false;
+    final engine = activeEngine();
+    if (engine is MpvBackend) {
+      final params = jsonDecode(await engine.getProperty('video-out-params')) as Map;
+      displayAspect = (params['aspect'] as num?)?.toDouble() ?? displayAspect;
+      final source = jsonDecode(await engine.getProperty('video-params')) as Map;
+      hdrTransfer = {'pq', 'hlg'}.contains(source['gamma']);
+    }
     await tester.pump(const Duration(milliseconds: 250));
-    final screenReport = await _verifyCompositedVideoTexture(videoKey, checkRefGrid: checkRefGrid);
+    var screenReport = await _verifyCompositedVideoTexture(videoKey, checkRefGrid: checkRefGrid, displayAspect: displayAspect, hdrTransfer: hdrTransfer, references: startGrids);
+    // Decoder dimensions can arrive before a 4K texture's first frame. Keep
+    // every screen gate, but allow the compositor a bounded warm-up.
+    for (var retry = 0; retry < 8 &&
+        screenReport?['error'] != null; retry++) {
+      await tester.pump(const Duration(milliseconds: 250));
+      screenReport = await _verifyCompositedVideoTexture(videoKey, checkRefGrid: checkRefGrid, displayAspect: displayAspect, hdrTransfer: hdrTransfer, references: startGrids);
+    }
     if (screenReport != null) {
       metrics['${passPrefix}screen_check'] = screenReport;
       if (screenReport['error'] != null) {
         fail('${passPrefix}screen_render: ${screenReport['error']}');
       }
+    } else {
+      fail('${passPrefix}screen_render: composited texture capture unavailable');
     }
 
     // Attach external subtitle upfront unless testing hot-attach first
@@ -373,8 +404,14 @@ class _SubtitleSyncCheck {
     // Helper: capture an inactive baseline frame for visual diffing (bitmap/VLC)
     img.Image? inactiveFrame;
     Future<img.Image?> captureFrame() async {
+      // Text probes use mpv's exact cue properties. Encoding and decoding a
+      // full 4K PNG for each text probe adds minutes without testing anything.
+      if (isMpv() && !isBitmap) return null;
       try {
-        final png = await backend.takeSnapshot();
+        final eng = activeEngine();
+        final png = eng is MpvBackend
+            ? await eng.takeSnapshot(includeSubtitles: true)
+            : await backend.takeSnapshot();
         return img.decodeImage(png);
       } catch (_) {
         return null;
@@ -420,13 +457,31 @@ class _SubtitleSyncCheck {
       required bool expectVisible,
       bool pauseOnTarget = false,
     }) async {
-      if (pauseOnTarget) {
+      final pauseForProbe = pauseOnTarget || (isBitmap && isMpv());
+      if (pauseForProbe) {
         await backend.pause();
-        await backend.seek(Duration(milliseconds: targetMs));
-        await tester.pump(const Duration(milliseconds: 350));
-      } else {
-        await seekAndWait(Duration(milliseconds: targetMs));
+        if (!await seekAndWait(Duration(milliseconds: targetMs))) {
+          fail('${passPrefix}seek did not reach ${targetMs}ms');
+        }
         await tester.pump(const Duration(milliseconds: 180));
+      } else {
+        if (!await seekAndWait(Duration(milliseconds: targetMs))) {
+          fail('${passPrefix}seek did not reach ${targetMs}ms');
+        }
+        await tester.pump(const Duration(milliseconds: 180));
+      }
+
+      if (isBitmap && isMpv() && expectVisible) {
+        // Seeking=no describes video decoding, not completion of subtitle
+        // decoding/OSD publication on Apple's render worker. Wait for the
+        // bitmap event without advancing the paused video frame.
+        final ready = Stopwatch()..start();
+        while (ready.elapsed < const Duration(seconds: 1)) {
+          if (double.tryParse(await mpvProp('sub-start') ?? '') != null) break;
+          await tester.pump(const Duration(milliseconds: 80));
+        }
+        metrics['bitmap_ready_wait_max_ms'] = math.max(
+            (metrics['bitmap_ready_wait_max_ms'] as int?) ?? 0, ready.elapsedMilliseconds);
       }
 
       final posMs = backend.value.position.inMilliseconds;
@@ -438,10 +493,6 @@ class _SubtitleSyncCheck {
       final subStartMs = parsedStart != null ? (parsedStart * 1000).round() : null;
       final subEndMs = parsedEnd != null ? (parsedEnd * 1000).round() : null;
 
-      if (pauseOnTarget) {
-        await backend.play();
-      }
-
       int? deltaMs;
       if (subStartMs != null) {
         deltaMs = subStartMs - expectedStartMs;
@@ -449,7 +500,21 @@ class _SubtitleSyncCheck {
 
       double? bottomDiff;
       final frame = await captureFrame();
-      if (frame != null && inactiveFrame != null) {
+      final eng = activeEngine();
+      if (isBitmap && eng is MpvBackend && frame != null) {
+        // Compare the SAME paused video frame with subtitles visible/hidden.
+        // Comparing different video timestamps mistakes testsrc2 animation for
+        // a visible bitmap subtitle, allowing genuine seek dropouts to pass.
+        final visibility = await eng.getProperty('sub-visibility');
+        try {
+          await eng.setProperty('sub-visibility', 'no');
+          await tester.pump(const Duration(milliseconds: 60));
+          final bare = await captureFrame();
+          if (bare != null) bottomDiff = _bottomBandMeanDiff(frame, bare);
+        } finally {
+          await eng.setProperty('sub-visibility', visibility);
+        }
+      } else if (frame != null && inactiveFrame != null) {
         bottomDiff = _bottomBandMeanDiff(frame, inactiveFrame!);
       } else if (frame != null && !expectVisible && inactiveFrame == null) {
         inactiveFrame = frame;
@@ -460,7 +525,9 @@ class _SubtitleSyncCheck {
       // On mpv with text subtitles, sub-text/sub-start is exact (immune to moving video).
       final active = isMpv() && !isBitmap
           ? textActive
-          : (isBitmap ? (subStartMs != null || visualActive) : (textActive || visualActive));
+          : (isMpv() ? (subStartMs != null && visualActive) : (textActive || visualActive));
+
+      if (pauseForProbe) await backend.play();
 
       return _CueProbe(
         active: active,
@@ -470,6 +537,8 @@ class _SubtitleSyncCheck {
         timePosMs: posMs,
         deltaMs: deltaMs,
         bottomMeanDiff: bottomDiff,
+        cueIdentityMatches: isMpv() && !isBitmap && (contentPattern == 'standard' || contentPattern == 'negative_misaligned') && durationSec < 1800
+            ? standardCueIdentityMatches(subText, expectedStartMs) : null,
       );
     }
 
@@ -524,7 +593,7 @@ class _SubtitleSyncCheck {
       opMetrics['$passPrefix$opName'] = p.toJson();
       if (!expectAligned) {
         // Negative control: misalignment MUST be detected!
-        final detectedMismatch = !p.active || (p.deltaMs != null && p.deltaMs!.abs() > toleranceMs);
+        final detectedMismatch = !p.active || p.cueIdentityMatches == false || (p.deltaMs != null && p.deltaMs!.abs() > toleranceMs);
         if (!detectedMismatch) {
           fail('$passPrefix$opName: negative control failed to detect misalignment (${p.toJson()})');
         }
@@ -536,6 +605,9 @@ class _SubtitleSyncCheck {
       }
       if (p.deltaMs != null && p.deltaMs!.abs() > toleranceMs) {
         fail('$passPrefix$opName: |delta_ms|=${p.deltaMs}ms > ${toleranceMs}ms');
+      }
+      if (p.cueIdentityMatches == false) {
+        fail('$passPrefix$opName: subtitle cue identity does not match the video timeline');
       }
       // Verify decoded subtitle text is not mojibake / garbled.
       final txt = p.subText;
@@ -569,12 +641,14 @@ class _SubtitleSyncCheck {
       final pn = await probeAt(targetMs: seekNonKfTargetMs, expectedStartMs: seekNonKfStartMs, expectVisible: true, pauseOnTarget: isShortFlash);
       validateProbe('seek_non_keyframe_7_5s', pn);
       // Verify composited video frame is not macroblock-corrupted (花屏) after Seeking.
-      final postSeekScreen = await _verifyCompositedVideoTexture(videoKey, checkRefGrid: checkRefGrid);
+      final postSeekScreen = await _verifyCompositedVideoTexture(videoKey, checkRefGrid: checkRefGrid, displayAspect: displayAspect, hdrTransfer: hdrTransfer, references: seekGrids);
       if (postSeekScreen != null) {
         metrics['${passPrefix}screen_check_after_seek'] = postSeekScreen;
         if (postSeekScreen['error'] != null) {
           fail('${passPrefix}screen_render_after_seek: ${postSeekScreen['error']}');
         }
+      } else {
+        fail('${passPrefix}screen_render_after_seek: composited texture capture unavailable');
       }
     }
 
@@ -663,8 +737,9 @@ double _bottomBandMeanDiff(img.Image a, img.Image b) {
   final y0 = (h * 0.70).round();
   var sum = 0.0;
   var count = 0;
-  for (var y = y0; y < h; y += 2) {
-    for (var x = 0; x < w; x += 2) {
+  final stride = math.max(2, w ~/ 160);
+  for (var y = y0; y < h; y += stride) {
+    for (var x = 0; x < w; x += stride) {
       final pa = a.getPixel(x, y);
       final pb = b.getPixel(x, y);
       sum += (pa.r - pb.r).abs() + (pa.g - pb.g).abs() + (pa.b - pb.b).abs();
@@ -706,6 +781,9 @@ const List<int> _testsrc2RefGrid16x9 = [
 Future<Map<String, Object?>?> _verifyCompositedVideoTexture(
   GlobalKey key, {
   bool checkRefGrid = true,
+  double displayAspect = 16 / 9,
+  bool hdrTransfer = false,
+  List<List<int>> references = const [_testsrc2RefGrid16x9],
 }) async {
   try {
     final boundary = key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
@@ -718,10 +796,17 @@ Future<Map<String, Object?>?> _verifyCompositedVideoTexture(
     if (byteData == null || w < 16 || h < 9) return null;
 
     final bytes = byteData.buffer.asUint8List();
-    final x0 = (w * 0.1).round();
-    final x1 = (w * 0.9).round();
-    final y0 = (h * 0.1).round();
-    final y1 = (h * 0.9).round();
+    // The player contains the display frame inside a 16:9 widget. PAL/DVD
+    // and anamorphic sources have pillar/letterboxing: sample the video rect,
+    // using display aspect (SAR included), rather than the surrounding bars.
+    final vw = math.min(w.toDouble(), h * displayAspect);
+    final vh = math.min(h.toDouble(), w / displayAspect);
+    final left = (w - vw) / 2;
+    final top = (h - vh) / 2;
+    final x0 = (left + vw * 0.1).round();
+    final x1 = (left + vw * 0.9).round();
+    final y0 = (top + vh * 0.1).round();
+    final y1 = (top + vh * 0.9).round();
 
     var n = 0;
     var sumR = 0.0, sumG = 0.0, sumB = 0.0;
@@ -753,10 +838,11 @@ Future<Map<String, Object?>?> _verifyCompositedVideoTexture(
 
     // Compute 16x9 reference grid MAD on x in [0.06..0.82], y in [0.05..0.65].
     double? refMad;
+    double? hdrMad;
     if (checkRefGrid) {
-      final rx0 = w * 0.06, rw = w * 0.76;
-      final ry0 = h * 0.05, rh = h * 0.60;
-      var diffSum = 0.0;
+      final rx0 = left + vw * 0.06, rw = vw * 0.76;
+      final ry0 = top + vh * 0.05, rh = vh * 0.60;
+      final measured = <double>[];
       for (var gy = 0; gy < 9; gy++) {
         final py0 = (ry0 + rh * gy / 9).floor().clamp(0, h - 1);
         final py1 = (ry0 + rh * (gy + 1) / 9).ceil().clamp(py0 + 1, h);
@@ -774,13 +860,22 @@ Future<Map<String, Object?>?> _verifyCompositedVideoTexture(
               cnt++;
             }
           }
-          final idx = (gy * 16 + gx) * 3;
-          diffSum += (cr / cnt - _testsrc2RefGrid16x9[idx]).abs() +
-              (cg / cnt - _testsrc2RefGrid16x9[idx + 1]).abs() +
-              (cb / cnt - _testsrc2RefGrid16x9[idx + 2]).abs();
+          measured.addAll([cr / cnt, cg / cnt, cb / cnt]);
+
         }
       }
-      refMad = diffSum / 432.0;
+      for (final reference in references) {
+        var diffSum = 0.0;
+        for (var i = 0; i < measured.length; i++) {
+          diffSum += (measured[i] - reference[i]).abs();
+        }
+        final mad = diffSum / measured.length;
+        refMad = refMad == null ? mad : math.min(refMad, mad);
+        if (hdrTransfer) {
+          final calibrated = hdrReferenceError(measured, reference);
+          if (calibrated != null) hdrMad = hdrMad == null ? calibrated : math.min(hdrMad, calibrated);
+        }
+      }
     }
 
     String? error;
@@ -790,15 +885,17 @@ Future<Map<String, Object?>?> _verifyCompositedVideoTexture(
       error = 'solid green texture corruption (green=${(greenRatio * 100).toStringAsFixed(1)}%)';
     } else if (stddev < 8.0) {
       error = 'solid/blank video screen (stddev=${stddev.toStringAsFixed(2)}, meanRGB=(${meanR.round()},${meanG.round()},${meanB.round()}))';
-    } else if (refMad != null && refMad > 35.0) {
-      error = 'video_corruption / macroblock distortion (ref_mad=${refMad.toStringAsFixed(1)} > 35.0)';
+    } else if ((hdrMad ?? refMad ?? 0) > 35.0) {
+      error = 'video_corruption / macroblock distortion (spatial_mad=${(hdrMad ?? refMad)!.toStringAsFixed(1)} > 35.0)';
     }
 
     return {
       'mean_rgb': [meanR.round(), meanG.round(), meanB.round()],
+      'display_aspect': displayAspect,
       'stddev': double.parse(stddev.toStringAsFixed(2)),
       'purple_ratio': double.parse(purpleRatio.toStringAsFixed(3)),
       'green_ratio': double.parse(greenRatio.toStringAsFixed(3)),
+      if (hdrMad != null) 'hdr_spatial_mad': double.parse(hdrMad.toStringAsFixed(2)),
       if (refMad != null) 'ref_mad': double.parse(refMad.toStringAsFixed(2)),
       'error': ?error,
     };
