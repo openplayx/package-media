@@ -78,6 +78,39 @@ class MpvBackend extends PlayerBackend {
         _sync();
       }),
     ]);
+    _statsTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => unawaited(_sampleReadSpeed()),
+    );
+  }
+
+  late final Timer _statsTimer;
+  bool _statsBusy = false;
+  int _session = 0;
+  double? _readSpeedMBps;
+
+  /// mpv's `cache-speed`: bytes per second the demuxer read from the stream
+  /// over the last second (it drops to 0 while the cache is full).
+  Future<void> _sampleReadSpeed() async {
+    if (_disposed || _statsBusy || !_opened || _ended || _error) return;
+    final session = _session;
+    _statsBusy = true;
+    try {
+      final raw = await _native.getProperty('cache-speed');
+      if (_disposed || session != _session) return;
+      final bytesPerSecond = double.tryParse(raw);
+      final next = bytesPerSecond == null || bytesPerSecond < 0
+          ? null
+          : bytesPerSecond / 1000000;
+      if (next != _readSpeedMBps) {
+        _readSpeedMBps = next;
+        _sync();
+      }
+    } catch (_) {
+      // Optional statistics must never interrupt playback.
+    } finally {
+      _statsBusy = false;
+    }
   }
 
   static bool _initialized = false;
@@ -150,6 +183,12 @@ class MpvBackend extends PlayerBackend {
       isBuffering: s.buffering,
       speed: s.rate,
       volume: s.volume.round(),
+      readSpeedMBps:
+          status == PlaybackStatus.opening ||
+              status == PlaybackStatus.playing ||
+              status == PlaybackStatus.paused
+          ? _readSpeedMBps
+          : null,
     );
     if (_opened && !_seekable) unawaited(_refreshSeekable());
   }
@@ -438,6 +477,8 @@ class MpvBackend extends PlayerBackend {
   @override
   Future<void> open(Uri uri) async {
     await _ready;
+    _session++;
+    _readSpeedMBps = null;
     _opened = true;
     _ended = false;
     _error = false;
@@ -558,6 +599,8 @@ class MpvBackend extends PlayerBackend {
     await _player.stop();
     _opened = false;
     _ended = false;
+    _session++;
+    _readSpeedMBps = null;
     value = const PlayerSnapshot();
   }
 
@@ -898,6 +941,7 @@ class MpvBackend extends PlayerBackend {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _statsTimer.cancel();
     unawaited(_splitServer?.close());
     _splitServer = null;
     for (final s in _subscriptions) {
