@@ -62,6 +62,12 @@ public class VideoOutput: NSObject, @unchecked Sendable {
       let software = callback != nil || (!foreground && self.pipSoftware)
       if self.pipSoftware != software, let safe = self.texture as? SafeResizableTexture {
         self.pipSoftware = software
+        // Freeing the old render context makes mpv's core tear the VO down
+        // and deselect the video track (client.c do_kill -> error_on_track),
+        // leaving audio playing over a black picture. Remember the track and
+        // select it again once the replacement context exists.
+        var vid: Int64 = 0
+        let hadVideo = mpv_get_property(self.handle, "vid", MPV_FORMAT_INT64, &vid) >= 0
         safe.replace {
           let update: @Sendable () -> Void = { [weak self] in self?.updateCallback() }
           if software || VideoOutput.isSimulator || !self.enableHardwareAcceleration {
@@ -69,6 +75,11 @@ public class VideoOutput: NSObject, @unchecked Sendable {
           }
           return TextureHW(handle: self.handle, updateCallback: update)
             ?? TextureSW(handle: self.handle, updateCallback: update)
+        }
+        // Runs on mpv's dispatch queue after do_kill, so the deselection has
+        // already happened; re-selecting reinitialises the VO on the new context.
+        if hadVideo {
+          mpv_set_property(self.handle, "vid", MPV_FORMAT_INT64, &vid)
         }
         self.currentSize = .zero
       }
