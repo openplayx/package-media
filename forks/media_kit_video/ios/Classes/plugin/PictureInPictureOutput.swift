@@ -35,6 +35,18 @@ final class PictureInPictureOutput: NSObject,
   private var poolSize = CGSize.zero
   private var lastFrame: CFTimeInterval = 0
   private var framesOut = 0
+  private weak var host: UIView?
+
+  /// While the system window plays, AVKit draws a "playing in picture in
+  /// picture" placeholder in the source layer. The app may navigate away from
+  /// the player then, so keep the layer out of sight and give it the full
+  /// view back only as the target of a restore animation.
+  private func setLayerVisible(_ visible: Bool) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    layer.frame = visible ? (host?.bounds ?? .zero) : CGRect(x: 0, y: 0, width: 1, height: 1)
+    CATransaction.commit()
+  }
 
   init(messenger: FlutterBinaryMessenger, manager: VideoOutputManager) {
     self.manager = manager
@@ -104,6 +116,7 @@ final class PictureInPictureOutput: NSObject,
     self.handle = handle
     self.output = output
     pending = result
+    self.host = host
     layer.frame = host.bounds
     host.layer.insertSublayer(layer, at: 0)
     let source = AVPictureInPictureController.ContentSource(
@@ -252,6 +265,7 @@ final class PictureInPictureOutput: NSObject,
   func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
     timeout?.cancel(); timeout = nil
     let reply = pending; pending = nil
+    setLayerVisible(false)
     channel.invokeMethod("changed", arguments: true)
     reply?(true)
   }
@@ -268,6 +282,9 @@ final class PictureInPictureOutput: NSObject,
   func pictureInPictureController(_ controller: AVPictureInPictureController,
       restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completion: @escaping (Bool) -> Void) {
     restoreRequested = true
+    setLayerVisible(true)
+    // Let the app put the player back before the window animates into it.
+    channel.invokeMethod("restoring", arguments: false)
     completion(true) // The same mounted PlayerPage remains the restore target.
   }
 

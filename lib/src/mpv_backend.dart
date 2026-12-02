@@ -1002,6 +1002,9 @@ class MpvBackend extends PlayerBackend {
           controller: _video!,
           controls: null,
           fill: const Color(0xFF000000),
+          // The app decides about background playback itself: phones pause
+          // when hidden, but not while the video plays in PiP.
+          pauseUponEnteringBackgroundMode: false,
           subtitleViewConfiguration: SubtitleViewConfiguration(scale: scale),
         ),
       );
