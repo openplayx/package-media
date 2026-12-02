@@ -2397,7 +2397,7 @@ class NativePlayer extends PlatformPlayer {
 
       ctx = await Initializer(mpv).create(
         _handler,
-        options: options,
+        options: {...options, ...configuration.nativeInitializationOptions},
       );
 
       // ALL:

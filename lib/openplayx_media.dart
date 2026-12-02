@@ -7,4 +7,5 @@ library;
 export 'package:openplayx_playback/playback.dart';
 
 export 'src/mpv_backend.dart';
+export 'src/experimental/macos_hdr_surface.dart';
 export 'src/routed_backend.dart';

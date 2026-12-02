@@ -437,6 +437,10 @@ abstract class PlatformPlayer {
 ///
 /// {@endtemplate}
 class PlayerConfiguration {
+  /// Opt-in native options applied before mpv_initialize. Intended for native
+  /// embedding prototypes such as macOS wid; not runtime mpv properties.
+  final Map<String, String> nativeInitializationOptions;
+
   /// Sets the video output driver for native backend.
   ///
   /// Default: `null`.
@@ -516,6 +520,7 @@ class PlayerConfiguration {
 
   /// {@macro player_configuration}
   const PlayerConfiguration({
+    this.nativeInitializationOptions = const {},
     this.vo = 'null',
     this.osc = false,
     this.pitch = false,

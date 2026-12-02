@@ -42,11 +42,18 @@ public class MediaKitVideoPlugin: NSObject, @preconcurrency FlutterPlugin {
       utils: utils
     )
     registrar.addMethodCallDelegate(instance, channel: channel)
+    #if canImport(FlutterMacOS)
+      registrar.register(ExperimentalHdrViewFactory(manager: instance.experimentalHdrSurfaces),
+                         withId: ExperimentalHdrSurfaces.viewType)
+    #endif
   }
 
   private let channel: FlutterMethodChannel
   private let videoOutputManager: VideoOutputManager
   private let utils: UtilsProtocol?
+  #if canImport(FlutterMacOS)
+    private let experimentalHdrSurfaces = ExperimentalHdrSurfaces()
+  #endif
 
   init(
     registry: FlutterTextureRegistry,
@@ -64,6 +71,9 @@ public class MediaKitVideoPlugin: NSObject, @preconcurrency FlutterPlugin {
     _ call: FlutterMethodCall,
     result: @escaping FlutterResult
   ) {
+    #if canImport(FlutterMacOS)
+      if experimentalHdrSurfaces.handle(call, result: result) { return }
+    #endif
     switch call.method {
     case "VideoOutputManager.Create":
       handleCreateMethodCall(call.arguments, result)

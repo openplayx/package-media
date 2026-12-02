@@ -18,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'tvos.dart';
+import 'experimental/macos_hdr_surface.dart';
 import 'ttml_subtitle.dart';
 
 import 'package:media_kit_video/media_kit_video.dart';
@@ -32,6 +33,7 @@ class MpvBackend extends PlayerBackend {
   MpvBackend({
     Map<String, String> mpvOptions = const {},
     String? experimentalMacOSRenderer,
+    ExperimentalMacOSHdrSurface? experimentalMacOSSurface,
   }) {
     if (experimentalMacOSRenderer != null &&
         (!Platform.isMacOS ||
@@ -44,16 +46,26 @@ class MpvBackend extends PlayerBackend {
     _seekableCacheOption = mpvOptions['demuxer-seekable-cache'] ?? 'auto';
     _mkvPrerollSeconds = mpvOptions['demuxer-mkv-subtitle-preroll-secs'] ?? '1';
     _ensureInitialized();
+    _experimentalMacOSSurface = experimentalMacOSSurface;
     _player = Player(
-      configuration: const PlayerConfiguration(
+      configuration: PlayerConfiguration(
         // Errors and progress come from the streams below.
         logLevel: MPVLogLevel.warn,
+        vo: experimentalMacOSSurface == null ? 'null' : 'libmpv',
+        nativeInitializationOptions: {
+          if (experimentalMacOSSurface != null) ...{
+            'wid': experimentalMacOSSurface.wid,
+            'vid': 'auto',
+            'cocoa-cb-renderer': experimentalMacOSRenderer ?? 'gpu-next',
+            'cocoa-cb-10bit-context': 'yes',
+          },
+        },
       ),
     );
-    _video = VideoController(_player,
+    _video = experimentalMacOSSurface == null ? VideoController(_player,
         configuration: VideoControllerConfiguration(
           macOSRenderer: experimentalMacOSRenderer,
-        ));
+        )) : null;
     _ready = () async {
       for (final entry in mpvOptions.entries) {
         await _native.setProperty(entry.key, entry.value);
@@ -152,7 +164,8 @@ class MpvBackend extends PlayerBackend {
   ).existsSync();
 
   late final Player _player;
-  late final VideoController _video;
+  late final VideoController? _video;
+  ExperimentalMacOSHdrSurface? _experimentalMacOSSurface;
   late final Future<void> _ready;
   final _subscriptions = <StreamSubscription<Object?>>[];
   NativePlayer get _native => _player.platform as NativePlayer;
@@ -941,13 +954,14 @@ class MpvBackend extends PlayerBackend {
       _native.setProperty(name, value);
 
   @override
-  bool get supportsPictureInPictureOutput => !isTvOS;
+  bool get supportsPictureInPictureOutput => !isTvOS && _experimentalMacOSSurface == null;
   @override
   Future<int?> pictureInPictureHandle() => _player.handle;
 
   @override
   Widget buildVideo() =>
-      Video(controller: _video, controls: null, fill: const Color(0xFF000000));
+      _experimentalMacOSSurface?.buildView() ??
+      Video(controller: _video!, controls: null, fill: const Color(0xFF000000));
 
   @override
   void dispose() {
@@ -963,7 +977,9 @@ class MpvBackend extends PlayerBackend {
       unawaited(f.parent.delete(recursive: true).catchError((_) => f.parent));
     }
     _tempSubtitles.clear();
-    unawaited(_player.dispose());
+    unawaited(_player.dispose().whenComplete(() async {
+      await _experimentalMacOSSurface?.dispose();
+    }));
     super.dispose();
   }
 }
