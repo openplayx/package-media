@@ -47,6 +47,8 @@ class SubtitleViewState extends State<SubtitleView> {
   static const kTextScaleFactorReferenceWidth = 1920.0;
   // The reference height for calculating the visible text scale factor.
   static const kTextScaleFactorReferenceHeight = 1080.0;
+  // The smallest text scale factor, so subtitles stay readable in small views.
+  static const kMinTextScaleFactor = 0.5;
 
   @override
   void initState() {
@@ -91,7 +93,11 @@ class SubtitleViewState extends State<SubtitleView> {
         final nr = (constraints.maxWidth * constraints.maxHeight);
         const dr =
             kTextScaleFactorReferenceWidth * kTextScaleFactorReferenceHeight;
-        final textScaleFactor = sqrt((nr / dr).clamp(0.0, 1.0));
+        // Floor at 0.5 (16 logical px with the default style): a letterboxed
+        // video on a portrait phone is only ~390x175 and would otherwise get
+        // ~6 px subtitles.
+        final textScaleFactor =
+            sqrt((nr / dr).clamp(0.0, 1.0)).clamp(kMinTextScaleFactor, 1.0);
 
         final textScaler = widget.configuration.textScaler ??
             TextScaler.linear(textScaleFactor);
