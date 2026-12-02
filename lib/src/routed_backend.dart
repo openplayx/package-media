@@ -118,6 +118,11 @@ class RoutedPlayerBackend extends PlayerBackend {
     _inner = engine == MediaEngine.mpv ? _createMpv() : _createVlc();
     _engine = engine;
     _inner!.addListener(_forward);
+    if (_subtitleScale != 1 && _inner!.supportsSubtitleScale) {
+      unawaited(
+        _inner!.setSubtitleScale(_subtitleScale).catchError((Object _) {}),
+      );
+    }
     _current.value = _inner;
     old?.dispose();
   }
@@ -250,6 +255,16 @@ class RoutedPlayerBackend extends PlayerBackend {
   @override
   Future<void> setSubtitleDelay(Duration delay) =>
       _active.setSubtitleDelay(delay);
+
+  /// Kept here as well, so an engine created for later media gets it.
+  double _subtitleScale = 1;
+  @override
+  bool get supportsSubtitleScale => _inner?.supportsSubtitleScale ?? false;
+  @override
+  Future<void> setSubtitleScale(double scale) async {
+    _subtitleScale = scale;
+    await _inner?.setSubtitleScale(scale);
+  }
   @override
   Future<Uint8List> takeSnapshot() => _active.takeSnapshot();
   @override

@@ -100,7 +100,7 @@ class SubtitleViewState extends State<SubtitleView> {
             sqrt((nr / dr).clamp(0.0, 1.0)).clamp(kMinTextScaleFactor, 1.0);
 
         final textScaler = widget.configuration.textScaler ??
-            TextScaler.linear(textScaleFactor);
+            TextScaler.linear(textScaleFactor * widget.configuration.scale);
         return Material(
           color: Colors.transparent,
           child: AnimatedContainer(
@@ -145,6 +145,10 @@ class SubtitleViewConfiguration {
   /// The padding to be used for the subtitles.
   final EdgeInsets padding;
 
+  /// User size factor applied on top of the view-size scaling; ignored when
+  /// [textScaler] is set.
+  final double scale;
+
   /// {@macro subtitle_view_configuration}
   const SubtitleViewConfiguration({
     this.visible = true,
@@ -165,5 +169,6 @@ class SubtitleViewConfiguration {
       16.0,
       24.0,
     ),
+    this.scale = 1.0,
   });
 }

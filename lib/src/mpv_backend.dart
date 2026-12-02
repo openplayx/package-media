@@ -685,15 +685,36 @@ class MpvBackend extends PlayerBackend {
     _player.state.tracks.audio.firstWhere((t) => t.id == '$id'),
   );
   @override
-  Future<List<PlayerSubtitleTrack>> getSubtitleTracks() async => [
-    for (final t in _player.state.tracks.subtitle)
-      if (_id(t.id) != null)
-        PlayerSubtitleTrack(
-          id: _id(t.id)!,
-          name: t.title ?? t.codec ?? 'Track ${t.id}',
-          language: t.language,
-        ),
-  ];
+  Future<List<PlayerSubtitleTrack>> getSubtitleTracks() async {
+    // media_kit's tracks lack the forced flag and the selection; mpv's own
+    // track list has both.
+    final flags = <int, Map<String, dynamic>>{};
+    try {
+      final list = jsonDecode(await _native.getProperty('track-list'));
+      if (list is List) {
+        for (final track in list.whereType<Map<String, dynamic>>()) {
+          if (track['type'] == 'sub' && track['id'] is int) {
+            flags[track['id'] as int] = track;
+          }
+        }
+      }
+    } catch (_) {
+      // Flags are a hint; tracks are still listed without them.
+    }
+    return [
+      for (final t in _player.state.tracks.subtitle)
+        if (_id(t.id) case final id?)
+          PlayerSubtitleTrack(
+            id: id,
+            name: t.title ?? t.codec ?? 'Track ${t.id}',
+            language: t.language,
+            isDefault: flags[id]?['default'] as bool? ?? t.isDefault,
+            isForced: flags[id]?['forced'] as bool?,
+            isSelected: flags[id]?['selected'] as bool?,
+          ),
+    ];
+  }
+
   @override
   Future<void> setSubtitleTrack(int id) async {
     await _player.setSubtitleTrack(
@@ -958,10 +979,32 @@ class MpvBackend extends PlayerBackend {
   @override
   Future<int?> pictureInPictureHandle() => _player.handle;
 
+  /// Text subtitles are drawn by media_kit's overlay; mpv draws bitmap ones
+  /// (and all of them on the experimental surface), so both get the scale.
+  final _subtitleScale = ValueNotifier<double>(1);
+
+  @override
+  bool get supportsSubtitleScale => true;
+
+  @override
+  Future<void> setSubtitleScale(double scale) async {
+    if (_disposed) return;
+    _subtitleScale.value = scale;
+    await _native.setProperty('sub-scale', scale.toString());
+  }
+
   @override
   Widget buildVideo() =>
       _experimentalMacOSSurface?.buildView() ??
-      Video(controller: _video!, controls: null, fill: const Color(0xFF000000));
+      ValueListenableBuilder<double>(
+        valueListenable: _subtitleScale,
+        builder: (context, scale, _) => Video(
+          controller: _video!,
+          controls: null,
+          fill: const Color(0xFF000000),
+          subtitleViewConfiguration: SubtitleViewConfiguration(scale: scale),
+        ),
+      );
 
   @override
   void dispose() {
