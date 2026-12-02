@@ -28,12 +28,13 @@ final class PictureInPictureOutput: NSObject,
   nonisolated(unsafe) private var timeout: DispatchWorkItem?
   nonisolated(unsafe) private var timer: Timer?
   nonisolated(unsafe) private var foreground: NSObjectProtocol?
-  private var starting = false
+  private var lastStart: CFTimeInterval = 0
   private var restoreRequested = false
   private var timebase: CMTimebase?
   private var pool: CVPixelBufferPool?
   private var poolSize = CGSize.zero
   private var lastFrame: CFTimeInterval = 0
+  private var framesOut = 0
 
   init(messenger: FlutterBinaryMessenger, manager: VideoOutputManager) {
     self.manager = manager
@@ -111,18 +112,13 @@ final class PictureInPictureOutput: NSObject,
     controller.delegate = self
     controller.requiresLinearPlayback = true
     self.controller = controller
+    framesOut = 0
     output.setPictureInPictureFrames { [weak self] buffer in self?.display(buffer) }
     possible = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) {
       [weak self] _, _ in
       // AVKit reports this on the main thread (the initial value is reported
       // synchronously from here); hop there should it ever not.
-      let start: @MainActor @Sendable () -> Void = { [weak self] in
-        guard let self = self, let controller = self.controller,
-              controller.isPictureInPicturePossible,
-              self.pending != nil, !self.starting else { return }
-        self.starting = true
-        controller.startPictureInPicture()
-      }
+      let start: @MainActor @Sendable () -> Void = { [weak self] in self?.tryStart() }
       if Thread.isMainThread {
         MainActor.assumeIsolated(start)
       } else {
@@ -140,8 +136,22 @@ final class PictureInPictureOutput: NSObject,
     timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
       guard let self = self else { return }
       // Scheduled on the main run loop.
-      MainActor.assumeIsolated { self.syncTime() }
+      MainActor.assumeIsolated { self.syncTime(); self.tryStart() }
     }
+  }
+
+  /// isPictureInPicturePossible is already true while the layer is still
+  /// empty, and AVKit silently ignores a start request made then (and never
+  /// reports a failure). Start only once a frame is enqueued, and ask again
+  /// if the transition has not begun a second later.
+  private func tryStart() {
+    guard let controller = controller, pending != nil, framesOut > 0,
+          controller.isPictureInPicturePossible, !controller.isPictureInPictureActive
+    else { return }
+    let now = CACurrentMediaTime()
+    guard now - lastStart >= 1 else { return }
+    lastStart = now
+    controller.startPictureInPicture()
   }
 
   private func syncTime() {
@@ -202,7 +212,11 @@ final class PictureInPictureOutput: NSObject,
                            Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
     }
     if layer.status == .failed { layer.flush() }
-    if layer.isReadyForMoreMediaData { layer.enqueue(sample) }
+    if layer.isReadyForMoreMediaData {
+      layer.enqueue(sample)
+      framesOut += 1
+      if framesOut == 1 { DispatchQueue.main.async { [weak self] in self?.tryStart() } }
+    }
   }
 
   private func cancelPending() {
@@ -217,7 +231,7 @@ final class PictureInPictureOutput: NSObject,
     controller?.delegate = nil
     controller?.stopPictureInPicture()
     controller = nil
-    starting = false
+    lastStart = 0
     output?.setPictureInPictureFrames(nil)
     if UIApplication.shared.applicationState == .active { output = nil }
     handle = nil
