@@ -29,7 +29,16 @@ import 'package:openplayx_playback/playback.dart';
 class MpvBackend extends PlayerBackend {
   /// [mpvOptions] are mpv properties applied before the first media, e.g.
   /// `{'ao': 'null'}` in tests.
-  MpvBackend({Map<String, String> mpvOptions = const {}}) {
+  MpvBackend({
+    Map<String, String> mpvOptions = const {},
+    String? experimentalMacOSRenderer,
+  }) {
+    if (experimentalMacOSRenderer != null &&
+        (!Platform.isMacOS ||
+            !{'gpu', 'gpu-next'}.contains(experimentalMacOSRenderer))) {
+      throw ArgumentError.value(experimentalMacOSRenderer,
+          'experimentalMacOSRenderer', 'Expected gpu or gpu-next on macOS');
+    }
     _hrSeekDemuxerOffset = mpvOptions['hr-seek-demuxer-offset'] ?? '0';
     _lavfProbeInfo = mpvOptions['demuxer-lavf-probe-info'];
     _seekableCacheOption = mpvOptions['demuxer-seekable-cache'] ?? 'auto';
@@ -41,7 +50,10 @@ class MpvBackend extends PlayerBackend {
         logLevel: MPVLogLevel.warn,
       ),
     );
-    _video = VideoController(_player);
+    _video = VideoController(_player,
+        configuration: VideoControllerConfiguration(
+          macOSRenderer: experimentalMacOSRenderer,
+        ));
     _ready = () async {
       for (final entry in mpvOptions.entries) {
         await _native.setProperty(entry.key, entry.value);

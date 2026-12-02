@@ -2,15 +2,18 @@ public class VideoOutputConfiguration {
   public let width: Int64?
   public let height: Int64?
   public let enableHardwareAcceleration: Bool
+  public let renderer: String
 
   init(
     width: Int64?,
     height: Int64?,
-    enableHardwareAcceleration: Bool
+    enableHardwareAcceleration: Bool,
+    renderer: String = "gpu"
   ) {
     self.width = width
     self.height = height
     self.enableHardwareAcceleration = enableHardwareAcceleration
+    self.renderer = renderer == "gpu-next" ? "gpu-next" : "gpu"
   }
 
   public static func fromDict(_ dict: [String: Any])
@@ -26,7 +29,8 @@ public class VideoOutputConfiguration {
     return VideoOutputConfiguration(
       width: width,
       height: height,
-      enableHardwareAcceleration: enableHardwareAcceleration
+      enableHardwareAcceleration: enableHardwareAcceleration,
+      renderer: dict["renderer"] as? String ?? "gpu"
     )
   }
 }

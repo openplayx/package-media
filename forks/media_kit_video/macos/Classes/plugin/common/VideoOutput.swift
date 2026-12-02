@@ -35,6 +35,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
 
   private let handle: OpaquePointer
   private let enableHardwareAcceleration: Bool
+  private let renderer: String
   private let registry: FlutterTextureRegistry
   private let textureUpdateCallback: TextureUpdateCallback
   private let worker: Worker = .init()
@@ -61,6 +62,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
     width = configuration.width
     height = configuration.height
     enableHardwareAcceleration = configuration.enableHardwareAcceleration
+    renderer = configuration.renderer
     self.registry = registry
     self.textureUpdateCallback = textureUpdateCallback
 
@@ -103,6 +105,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
       enableHardwareAcceleration
       ? TextureHW(
         handle: handle,
+        renderer: renderer,
         // Use `weak self` to prevent memory leaks
         updateCallback: { [weak self]() in
           guard let that = self else {

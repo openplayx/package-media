@@ -184,6 +184,8 @@ class NativeVideoController extends PlatformVideoController {
       {
         'handle': handle.toString(),
         'configuration': {
+          if (configuration.macOSRenderer != null)
+            'renderer': configuration.macOSRenderer,
           'width': configuration.width.toString(),
           'height': configuration.height.toString(),
           'enableHardwareAcceleration':

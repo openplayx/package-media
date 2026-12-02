@@ -7,6 +7,7 @@ public class TextureHW: NSObject, FlutterTexture, ResizableTextureProtocol {
   public typealias UpdateCallback = @Sendable () -> Void
 
   private let handle: OpaquePointer
+  private let renderer: String
   private let updateCallback: UpdateCallback
   private let pixelFormat: CGLPixelFormatObj
   private let context: CGLContextObj
@@ -21,6 +22,7 @@ public class TextureHW: NSObject, FlutterTexture, ResizableTextureProtocol {
   /// created; `VideoOutput` then falls back to software rendering.
   init?(
     handle: OpaquePointer,
+    renderer: String = "gpu",
     updateCallback: @escaping UpdateCallback
   ) {
     guard let pixelFormat = OpenGLHelpers.createPixelFormat() else {
@@ -39,6 +41,7 @@ public class TextureHW: NSObject, FlutterTexture, ResizableTextureProtocol {
       return nil
     }
     self.handle = handle
+    self.renderer = renderer
     self.updateCallback = updateCallback
     self.pixelFormat = pixelFormat
     self.context = context
@@ -81,7 +84,7 @@ public class TextureHW: NSObject, FlutterTexture, ResizableTextureProtocol {
       mutating: (MPV_RENDER_API_TYPE_OPENGL as NSString).utf8String
     )
     // Match the overlay-capable renderer used by the Apple GLES hosts.
-    let renderer = UnsafeMutableRawPointer(mutating: ("gpu" as NSString).utf8String)
+    let renderer = UnsafeMutableRawPointer(mutating: (self.renderer as NSString).utf8String)
     var procAddress = mpv_opengl_init_params(
       get_proc_address: {
         (ctx, name) in

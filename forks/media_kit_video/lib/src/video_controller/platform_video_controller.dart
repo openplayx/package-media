@@ -74,6 +74,11 @@ abstract class PlatformVideoController {
 ///
 /// {@endtemplate}
 class VideoControllerConfiguration {
+  /// Experimental macOS libmpv render backend (`gpu` or `gpu-next`).
+  /// This selects the render API backend, not the mpv video output (`vo`).
+  /// Other platforms ignore this option. Null preserves the native default.
+  final String? macOSRenderer;
+
   /// Sets the [`--vo`](https://mpv.io/manual/stable/#options-vo) property on native backend.
   ///
   /// Default: Platform specific.
@@ -123,6 +128,7 @@ class VideoControllerConfiguration {
 
   /// {@macro video_controller_configuration}
   const VideoControllerConfiguration({
+    this.macOSRenderer,
     this.vo,
     this.hwdec,
     this.width,
@@ -134,6 +140,7 @@ class VideoControllerConfiguration {
 
   /// Returns a copy of this class with the given fields replaced by the new values.
   VideoControllerConfiguration copyWith({
+    String? macOSRenderer,
     String? vo,
     String? hwdec,
     double? scale,
@@ -143,6 +150,7 @@ class VideoControllerConfiguration {
     bool? androidAttachSurfaceAfterVideoParameters,
   }) =>
       VideoControllerConfiguration(
+        macOSRenderer: macOSRenderer ?? this.macOSRenderer,
         vo: vo ?? this.vo,
         hwdec: hwdec ?? this.hwdec,
         scale: scale ?? this.scale,

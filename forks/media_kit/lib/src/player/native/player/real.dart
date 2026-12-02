@@ -242,6 +242,7 @@ class NativePlayer extends PlatformPlayer {
 
       // Jump to the specified [index] (in both cases either [play] is `true` or `false`).
       await _setPropertyInt64('playlist-pos', index);
+      _acceptPauseEvents = true;
     }
 
     if (synchronized) {
@@ -267,6 +268,7 @@ class NativePlayer extends PlatformPlayer {
       await waitForVideoControllerInitializationIfAttached;
 
       isShuffleEnabled = false;
+      _acceptPauseEvents = false;
       isPlayingStateChangeAllowed = false;
       isBufferingStateChangeAllowed = false;
 
@@ -1538,7 +1540,11 @@ class NativePlayer extends PlatformPlayer {
       if (prop.ref.name.cast<Utf8>().toDartString() == 'pause' &&
           prop.ref.format == generated.mpv_format.MPV_FORMAT_FLAG) {
         final playing = prop.ref.data.cast<Int32>().value == 0;
-        if (isPlayingStateChangeAllowed) {
+        // Pausing suppresses synthetic START_FILE / EOF state changes, but
+        // must not suppress the engine's actual pause property. Otherwise a
+        // native resume leaves state.playing false while media advances.
+        if (_acceptPauseEvents) {
+          isPlayingStateChangeAllowed = playing;
           state = state.copyWith(playing: playing);
           if (!playingController.isClosed) {
             playingController.add(playing);
@@ -2710,8 +2716,13 @@ class NativePlayer extends PlatformPlayer {
   /// Thus, [state.playing] should not be changed, unless the user explicitly calls [play] or [playOrPause].
   ///
   /// We set [isPlayingStateChangeAllowed] to `false` at the start of [open] to prevent this unwanted change & set it to `true` at the end of [open].
-  /// While [isPlayingStateChangeAllowed] is `false`, any change to [state.playing] & [stream.playing] is ignored.
+  /// While false, synthetic START_FILE / EOF changes are ignored. Actual
+  /// `pause` property events remain authoritative for an open media.
   bool isPlayingStateChangeAllowed = false;
+
+  /// Accept authoritative pause changes for an open media, including while
+  /// paused. Ignore initialization and stop/open reset events.
+  bool _acceptPauseEvents = false;
 
   /// A flag to prevent changes to [state.buffering] due to `pause` causing `core-idle` to be `true`.
   ///
