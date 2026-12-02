@@ -143,15 +143,18 @@ void main() {
       expect(MpvBackend.resolveAsxContent('<asx></asx>'), isNull);
     });
 
-    test('MpvBackend.detectIsoScheme identifies DVD, Blu-ray, and data ISOs', () {
-      expect(MpvBackend.detectIsoScheme('...BDMV...'.codeUnits), 'bluray');
-      expect(
-        MpvBackend.detectIsoScheme([0, 0x42, 0, 0x44, 0, 0x4d, 0, 0x56, 0]),
-        'bluray',
-      );
-      expect(MpvBackend.detectIsoScheme('...VIDEO_TS...'.codeUnits), 'dvd');
-      expect(MpvBackend.detectIsoScheme('plain data iso'.codeUnits), isNull);
-    });
+    test(
+      'MpvBackend.detectIsoScheme identifies DVD, Blu-ray, and data ISOs',
+      () {
+        expect(MpvBackend.detectIsoScheme('...BDMV...'.codeUnits), 'bluray');
+        expect(
+          MpvBackend.detectIsoScheme([0, 0x42, 0, 0x44, 0, 0x4d, 0, 0x56, 0]),
+          'bluray',
+        );
+        expect(MpvBackend.detectIsoScheme('...VIDEO_TS...'.codeUnits), 'dvd');
+        expect(MpvBackend.detectIsoScheme('plain data iso'.codeUnits), isNull);
+      },
+    );
 
     test('MpvBackend.resolveIfoDirectory strips VIDEO_TS parent', () {
       expect(
@@ -164,27 +167,30 @@ void main() {
       );
     });
 
-    test('MpvBackend.discoverSplitParts finds consecutive .001/.002 volumes', () {
-      final existing = {
-        '/tmp/clip.mkv.001',
-        '/tmp/clip.mkv.002',
-        '/tmp/clip.mkv.003',
-      };
-      expect(
-        MpvBackend.discoverSplitParts(
+    test(
+      'MpvBackend.discoverSplitParts finds consecutive .001/.002 volumes',
+      () {
+        final existing = {
           '/tmp/clip.mkv.001',
-          exists: existing.contains,
-        ),
-        ['/tmp/clip.mkv.001', '/tmp/clip.mkv.002', '/tmp/clip.mkv.003'],
-      );
-      expect(
-        MpvBackend.discoverSplitParts(
-          '/tmp/solo.001',
-          exists: (p) => p == '/tmp/solo.001',
-        ),
-        isEmpty,
-      );
-    });
+          '/tmp/clip.mkv.002',
+          '/tmp/clip.mkv.003',
+        };
+        expect(
+          MpvBackend.discoverSplitParts(
+            '/tmp/clip.mkv.001',
+            exists: existing.contains,
+          ),
+          ['/tmp/clip.mkv.001', '/tmp/clip.mkv.002', '/tmp/clip.mkv.003'],
+        );
+        expect(
+          MpvBackend.discoverSplitParts(
+            '/tmp/solo.001',
+            exists: (p) => p == '/tmp/solo.001',
+          ),
+          isEmpty,
+        );
+      },
+    );
   });
 
   group('RoutedPlayerBackend', () {
@@ -229,8 +235,25 @@ void main() {
         'seek 0:00:02.000000',
         'volume 30',
       ]);
-      b.dispose();
+      await b.close();
       expect(created.single.disposed, isTrue);
+    });
+
+    test('a newer queued open supersedes the stale URI', () async {
+      final b = routed();
+      final stale = b.open(Uri.file('/m/stale.mkv'));
+      final latest = b.open(Uri.file('/m/latest.mkv'));
+      await Future.wait([stale, latest]);
+      expect(created.single.calls, ['open file:///m/latest.mkv']);
+      await b.close();
+    });
+
+    test('closing cancels a queued open without creating an engine', () async {
+      final b = routed();
+      final opening = b.open(Uri.file('/m/stale.mkv'));
+      await b.close();
+      await opening;
+      expect(created, isEmpty);
     });
 
     test('switches engines between media and disposes the old one', () async {

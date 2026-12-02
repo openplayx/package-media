@@ -1,0 +1,280 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:openplayx_playback/playback.dart';
+
+import 'experimental/macos_hdr_surface.dart';
+import 'mpv_backend.dart';
+
+/// Uses the native floating-point Cocoa output on macOS. Other platforms keep
+/// their existing renderer (gpu-next is unsafe for iOS bitmap subtitles).
+PlayerBackend createMpvBackend() =>
+    Platform.isMacOS ? MacOSMpvBackend() : MpvBackend();
+
+/// A single native Cocoa callback context is supported by the bundled mpv.
+/// The engine router sends simultaneous players to VLC to avoid sharing
+/// AppHub's global Cocoa lifecycle between multiple mpv cores.
+class MacOSMpvBackend extends PlayerBackend {
+  static bool _nativeLeased = false;
+  MpvBackend? _inner;
+  MacOSHdrSurface? _surface;
+  final _current = ValueNotifier<PlayerBackend?>(null);
+  Timer? _timer;
+  Future<void>? _closing;
+  Future<void> _operations = Future.value();
+  bool _disposed = false, _busy = false, _ownsLease = false;
+  int _generation = 0;
+  int? _targetPeak;
+  PlayerVideoOutput _output = const PlayerVideoOutput();
+  String? _fallbackReason;
+  PlayerBackend get _active => _inner ?? (throw StateError('No media opened'));
+
+  @override
+  Future<void> open(Uri uri) {
+    final generation = ++_generation;
+    final next = _operations.then((_) async {
+      if (_disposed || generation != _generation) return;
+      if (_inner == null) {
+        if (!_nativeLeased) {
+          _nativeLeased = true;
+          _ownsLease = true;
+          try {
+            _surface = await MacOSHdrSurface.create();
+          } catch (error) {
+            _nativeLeased = false;
+            _ownsLease = false;
+            _fallbackReason = 'Native HDR output unavailable: $error';
+            if (error is PlatformException &&
+                error.code == 'native_output_in_use') {
+              _nativeUnavailable();
+              return;
+            }
+          }
+        } else {
+          _fallbackReason = 'Native output is in use by another player';
+          _nativeUnavailable();
+          return;
+        }
+        if (_disposed) {
+          await _surface?.dispose();
+          if (_ownsLease) {
+            _nativeLeased = false;
+            _ownsLease = false;
+          }
+          return;
+        }
+        _inner = MpvBackend(
+          experimentalMacOSRenderer: 'gpu-next',
+          experimentalMacOSSurface: _surface,
+          mpvOptions: {
+            if (_surface != null) ...{
+              'cocoa-cb-output-csp': 'bt.2100-pq',
+              'target-prim': 'bt.2020',
+              'target-trc': 'pq',
+            },
+            'target-peak': '203',
+            'tone-mapping': 'st2094-40',
+            'hdr-compute-peak': 'no',
+          },
+        );
+        _inner!.addListener(_forward);
+        _current.value = _inner;
+        _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+          unawaited(_sample());
+        });
+      }
+      _targetPeak = null;
+      _output = const PlayerVideoOutput();
+      await _inner!.open(uri);
+    });
+    _operations = next.catchError((Object _) {});
+    return next;
+  }
+
+  void _nativeUnavailable() {
+    if (_disposed) return;
+    value = PlayerSnapshot(
+      status: PlaybackStatus.error,
+      videoOutput: PlayerVideoOutput(
+        renderer: 'unavailable',
+        fallbackReason: _fallbackReason,
+      ),
+    );
+  }
+
+  void _forward() {
+    if (_disposed || _inner == null) return;
+    final s = _inner!.value;
+    value = PlayerSnapshot(
+      status: s.status,
+      position: s.position,
+      duration: s.duration,
+      canSeek: s.canSeek,
+      videoSize: s.videoSize,
+      isBuffering: s.isBuffering,
+      speed: s.speed,
+      volume: s.volume,
+      readSpeedMBps: s.readSpeedMBps,
+      videoOutput: _output,
+    );
+  }
+
+  /// Decode metadata, never infer HDR from a filename or a codec profile.
+  @visibleForTesting
+  static String sourceFormat(Map<String, dynamic> params) {
+    if (params['colormatrix'] == 'dolbyvision') return 'Dolby Vision';
+    if (params.containsKey('scene-max-r') || params.containsKey('scene-avg')) {
+      return 'HDR10+';
+    }
+    return switch (params['gamma']) {
+      'hlg' => 'HLG',
+      'pq' => 'HDR10',
+      null || '' => 'unknown',
+      _ => 'SDR',
+    };
+  }
+
+  Future<void> _sample() async {
+    if (_disposed || _busy || _inner == null) return;
+    final generation = _generation;
+    final inner = _inner!;
+    _busy = true;
+    try {
+      final params = jsonDecode(await inner.getProperty('video-params'));
+      if (params is! Map<String, dynamic>) return;
+      final source = sourceFormat(params);
+      final native = await _surface?.status();
+      if (_disposed || generation != _generation) return;
+      final headroom = (native?['headroom'] as num?)?.toDouble() ?? 1;
+      final layers = native?['layers'] as List? ?? const [];
+      final edr =
+          native?['attachedToWindow'] == true &&
+          layers.any(
+            (layer) => layer['halfFloat'] == true && layer['wantsEDR'] == true,
+          );
+      // mpv accepts an integer peak. The 203-nit reference is a rendering
+      // policy; screen headroom does not measure physical panel luminance.
+      final peak = (203 * headroom).round().clamp(203, 10000);
+      if (_targetPeak != peak) {
+        await inner.setProperty('target-peak', '$peak');
+        _targetPeak = peak;
+      }
+      if (_disposed || generation != _generation) return;
+      _output = PlayerVideoOutput(
+        source: source,
+        edrReady: edr,
+        hdr: edr && headroom > 1 && source != 'SDR' && source != 'unknown',
+        renderer: _surface == null
+            ? 'gpu-next / SDR texture'
+            : 'gpu-next / Cocoa EDR',
+        headroom: headroom,
+        dynamicMetadata: source == 'HDR10+',
+        fallbackReason: _fallbackReason,
+      );
+      _forward();
+    } catch (_) {
+      // Audio-only media and older plugins may not expose video metadata.
+    } finally {
+      _busy = false;
+    }
+  }
+
+  @override
+  Future<void> play() => _active.play();
+  @override
+  Future<void> pause() => _active.pause();
+  @override
+  Future<void> stop() {
+    ++_generation;
+    _output = const PlayerVideoOutput();
+    final next = _operations.then((_) async {
+      if (!_disposed) await _inner?.stop();
+    });
+    _operations = next.catchError((Object _) {});
+    return next;
+  }
+
+  @override
+  Future<void> seek(Duration position) => _active.seek(position);
+  @override
+  Future<void> setSpeed(double speed) => _active.setSpeed(speed);
+  @override
+  Future<void> setVolume(int volume) => _active.setVolume(volume);
+  @override
+  Future<List<PlayerAudioTrack>> getAudioTracks() => _active.getAudioTracks();
+  @override
+  Future<void> setAudioTrack(int id) => _active.setAudioTrack(id);
+  @override
+  Future<List<PlayerSubtitleTrack>> getSubtitleTracks() =>
+      _active.getSubtitleTracks();
+  @override
+  Future<void> setSubtitleTrack(int id) => _active.setSubtitleTrack(id);
+  @override
+  Future<void> disableSubtitle() => _active.disableSubtitle();
+  @override
+  bool get supportsExternalSubtitles =>
+      _inner?.supportsExternalSubtitles ?? false;
+  @override
+  Future<void> addExternalSubtitle(Uri file) =>
+      _active.addExternalSubtitle(file);
+  @override
+  bool get supportsDelays => _inner?.supportsDelays ?? false;
+  @override
+  bool get supportsSnapshot => _inner?.supportsSnapshot ?? false;
+  @override
+  bool get supportsMediaInfo => _inner?.supportsMediaInfo ?? false;
+  @override
+  Future<void> setAudioDelay(Duration delay) => _active.setAudioDelay(delay);
+  @override
+  Future<void> setSubtitleDelay(Duration delay) =>
+      _active.setSubtitleDelay(delay);
+  @override
+  Future<Uint8List> takeSnapshot() => _active.takeSnapshot();
+  @override
+  Future<PlayerMediaInfo> getMediaInfo() => _active.getMediaInfo();
+  @override
+  Future<PlayerStats?> getStats() =>
+      _inner?.getStats() ?? Future<PlayerStats?>.value();
+
+  @override
+  Widget buildVideo() => ValueListenableBuilder<PlayerBackend?>(
+    valueListenable: _current,
+    builder: (context, inner, _) => inner == null
+        ? const SizedBox.shrink()
+        : KeyedSubtree(key: ObjectKey(inner), child: inner.buildVideo()),
+  );
+
+  @override
+  Future<void> close() {
+    dispose();
+    return _closing!;
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    ++_generation;
+    _timer?.cancel();
+    _inner?.removeListener(_forward);
+    _closing = () async {
+      await _operations;
+      await _inner?.close();
+      if (_ownsLease) {
+        _nativeLeased = false;
+        _ownsLease = false;
+      }
+    }();
+    unawaited(
+      _closing!.catchError((Object error) {
+        debugPrint('Could not close macOS video output: $error');
+      }),
+    );
+    _current.dispose();
+    super.dispose();
+  }
+}

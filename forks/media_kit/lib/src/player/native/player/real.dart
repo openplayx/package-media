@@ -39,6 +39,48 @@ import 'package:media_kit/src/player/platform_player.dart';
 
 import 'package:media_kit/generated/libmpv/bindings.dart' as generated;
 
+class _EmbeddedNativeAccess {
+  const _EmbeddedNativeAccess(
+      this.address, this.library, this.property, this.value);
+  final int address;
+  final String library;
+  final String? property;
+  final String? value;
+}
+
+String _embeddedNativeAccess(_EmbeddedNativeAccess data) {
+  final api = generated.MPV(DynamicLibrary.open(data.library));
+  final handle = Pointer<generated.mpv_handle>.fromAddress(data.address);
+  if (data.property == null) {
+    api.mpv_terminate_destroy(handle);
+    return '';
+  }
+  final name = data.property!.toNativeUtf8();
+  try {
+    if (data.value != null) {
+      final value = data.value!.toNativeUtf8();
+      try {
+        final result =
+            api.mpv_set_property_string(handle, name.cast(), value.cast());
+        if (result < 0)
+          throw StateError('mpv property ${data.property}: $result');
+      } finally {
+        calloc.free(value);
+      }
+      return '';
+    }
+    final value = api.mpv_get_property_string(handle, name.cast());
+    if (value == nullptr) return '';
+    try {
+      return value.cast<Utf8>().toDartString();
+    } finally {
+      api.mpv_free(value.cast());
+    }
+  } finally {
+    calloc.free(name);
+  }
+}
+
 /// Initializes the native backend for package:media_kit.
 void nativeEnsureInitialized({String? libmpv}) {
   AndroidHelper.ensureInitialized();
@@ -114,9 +156,15 @@ class NativePlayer extends PlatformPlayer {
 
       Initializer(mpv).dispose(ctx);
 
-      Future.delayed(const Duration(seconds: 5), () {
-        mpv.mpv_terminate_destroy(ctx);
-      });
+      if (_hasEmbeddedMacOSView) {
+        await Future.wait(_embeddedAccesses.toList());
+        await compute(_embeddedNativeAccess,
+            _EmbeddedNativeAccess(ctx.address, NativeLibrary.path, null, null));
+      } else {
+        Future.delayed(const Duration(seconds: 5), () {
+          mpv.mpv_terminate_destroy(ctx);
+        });
+      }
     }
 
     if (synchronized) {
@@ -1252,6 +1300,12 @@ class NativePlayer extends PlatformPlayer {
       await waitForVideoControllerInitializationIfAttached;
     }
 
+    if (_hasEmbeddedMacOSView) {
+      await _embeddedAccess(_EmbeddedNativeAccess(
+          ctx.address, NativeLibrary.path, property, value));
+      return;
+    }
+
     final name = property.toNativeUtf8();
     final data = value.toNativeUtf8();
     mpv.mpv_set_property_string(
@@ -1283,6 +1337,11 @@ class NativePlayer extends PlatformPlayer {
       await waitForVideoControllerInitializationIfAttached;
     }
 
+    if (_hasEmbeddedMacOSView) {
+      return _embeddedAccess(_EmbeddedNativeAccess(
+          ctx.address, NativeLibrary.path, property, null));
+    }
+
     final name = property.toNativeUtf8();
     final value = mpv.mpv_get_property_string(ctx, name.cast());
     if (value != nullptr) {
@@ -1295,6 +1354,24 @@ class NativePlayer extends PlatformPlayer {
 
     return "";
   }
+
+  // Cocoa rendering synchronously dispatches to AppKit. Do not block the
+  // Flutter platform/main thread waiting for mpv's core thread in this mode.
+  final Set<Future<String>> _embeddedAccesses = {};
+  Future<String> _embeddedAccess(_EmbeddedNativeAccess request) async {
+    if (disposed) throw StateError('Player disposed');
+    final pending = compute(_embeddedNativeAccess, request);
+    _embeddedAccesses.add(pending);
+    try {
+      return await pending;
+    } finally {
+      _embeddedAccesses.remove(pending);
+    }
+  }
+
+  bool get _hasEmbeddedMacOSView =>
+      Platform.isMacOS &&
+      configuration.nativeInitializationOptions.containsKey('wid');
 
   /// Observes property for the internal libmpv instance of this [Player].
   /// Please use this method only if you know what you are doing, existing methods in [Player] implementation are suited for the most use cases.
@@ -1979,7 +2056,8 @@ class NativePlayer extends PlatformPlayer {
       }
       if (prop.ref.name.cast<Utf8>().toDartString() == 'eof-reached' &&
           prop.ref.format == generated.mpv_format.MPV_FORMAT_FLAG) {
-        final value = prop.ref.data.cast<Int32>().value != 0; // MPV_FORMAT_FLAG is a C int
+        final value = prop.ref.data.cast<Int32>().value !=
+            0; // MPV_FORMAT_FLAG is a C int
         if (value) {
           if (isPlayingStateChangeAllowed) {
             state = state.copyWith(

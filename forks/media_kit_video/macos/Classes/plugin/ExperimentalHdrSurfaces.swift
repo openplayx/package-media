@@ -2,11 +2,12 @@ import AppKit
 import FlutterMacOS
 import QuartzCore
 
-/// Opt-in prototype only. Hosts mpv's Cocoa display layer without passing it
+/// Hosts mpv's Cocoa display layer without passing it
 /// through Flutter's 8-bit external texture interface.
 @MainActor
 final class ExperimentalHdrSurfaces {
   static let viewType = "com.openplayx/experimental-hdr-surface"
+  private static weak var activeView: NSView?
   private var nextId: Int64 = 1
   private var views: [Int64: NSView] = [:]
 
@@ -15,12 +16,17 @@ final class ExperimentalHdrSurfaces {
     let args = call.arguments as? [String: Any] ?? [:]
     switch call.method {
     case "ExperimentalHdr.Create":
+      guard Self.activeView == nil else {
+        result(FlutterError(code: "native_output_in_use", message: "A Cocoa playback surface is already active", details: nil))
+        return true
+      }
       let id = nextId
       nextId += 1
       let view = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 360))
       view.wantsLayer = true
       view.layer?.backgroundColor = NSColor.black.cgColor
       views[id] = view
+      Self.activeView = view
       let address = UInt(bitPattern: Unmanaged.passUnretained(view).toOpaque())
       result(["id": id, "wid": String(address)])
     case "ExperimentalHdr.Status":
@@ -33,6 +39,7 @@ final class ExperimentalHdrSurfaces {
         var entry: [String: Any] = [
           "class": NSStringFromClass(type(of: layer)),
           "contentsFormat": layer.contentsFormat.rawValue,
+          "halfFloat": layer.contentsFormat == .RGBA16Float,
         ]
         if layer.responds(to: NSSelectorFromString("wantsExtendedDynamicRangeContent")) {
           entry["wantsEDR"] = layer.value(forKey: "wantsExtendedDynamicRangeContent")
@@ -53,6 +60,7 @@ final class ExperimentalHdrSurfaces {
     case "ExperimentalHdr.Dispose":
       if let id = args["id"] as? Int64, let view = views.removeValue(forKey: id) {
         view.removeFromSuperview()
+        if Self.activeView === view { Self.activeView = nil }
       }
       result(nil)
     default:

@@ -123,7 +123,8 @@ class NativeVideoController extends PlatformVideoController {
     // uploading frames through the standard GLES3 path with accurate colors.
     configuration = configuration.copyWith(
       vo: configuration.vo ?? 'libmpv',
-      hwdec: configuration.hwdec ?? (Platform.isIOS ? 'videotoolbox-copy' : 'auto'),
+      hwdec: configuration.hwdec ??
+          (Platform.isIOS ? 'videotoolbox-copy' : 'auto'),
     );
 
     // Retrieve the native handle of the [Player].

@@ -38,9 +38,13 @@ void main() {
             // range can omit the first VP9 reference frame on this host.
             'demuxer-seekable-cache': 'no',
             'hr-seek-demuxer-offset': '10',
-            'vf': 'format=hdr10plus=${drop ? 'no' : 'yes'}',
+            'vf':
+                '${sample['frame_checksums'] == true ? 'lavfi=[showinfo],' : ''}'
+                'format=hdr10plus=${drop ? 'no' : 'yes'}',
             'log-file': '${report.path}/${sample['id']}-mpv.log',
-            'msg-level': 'all=warn,vo=debug',
+            'msg-level': sample['frame_checksums'] == true
+                ? 'all=v'
+                : 'all=warn,vo=debug',
           },
         ),
       );
@@ -87,6 +91,10 @@ void main() {
         );
         expect(backend.inner, isA<MpvBackend>());
         final engine = backend.inner as MpvBackend;
+        if (sample['hwdec'] != null) {
+          await engine.setProperty('hwdec', sample['hwdec'] as String);
+          await settle();
+        }
         if (sample['software_decode'] == true) {
           // Isolate rendering from VP9 decode/seek failures observed on this
           // host. Keep the same renderer in both comparison arms.
@@ -129,6 +137,9 @@ void main() {
           // Repaint before taking the offscreen Flutter layer snapshot.
           boundary.markNeedsPaint();
           await tester.pump();
+          // This is a renderer snapshot, not necessarily raw pixels: gpu-next
+          // can tone-map even screenshot-raw/video. For source identity use
+          // showinfo frame checksums logged BEFORE stripping HDR metadata.
           final source = await tester.runAsync(() => backend.takeSnapshot());
           File('${report.path}/${sample['id']}-$ms-source.png')
               .writeAsBytesSync(source!);

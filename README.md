@@ -37,6 +37,12 @@ during playback).
 
 ## Engine routing
 
+The macOS HDR implementation, its interactive example, four-arm
+metadata verification and native EDR checks are documented in
+[HDR_PROTOTYPE.md](formats/HDR_PROTOTYPE.md). The default router now uses native
+Cocoa EDR on macOS; other platforms retain their existing renderer. See
+[HDR_PLAYBACK.md](formats/HDR_PLAYBACK.md) for the shipping policy and checks.
+
 ```dart
 final player = RoutedPlayerBackend();      // EngineRouter defaults
 await player.open(Uri.file('/media/a.mkv')); // libmpv

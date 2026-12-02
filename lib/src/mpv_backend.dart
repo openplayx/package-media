@@ -33,13 +33,16 @@ class MpvBackend extends PlayerBackend {
   MpvBackend({
     Map<String, String> mpvOptions = const {},
     String? experimentalMacOSRenderer,
-    ExperimentalMacOSHdrSurface? experimentalMacOSSurface,
+    MacOSHdrSurface? experimentalMacOSSurface,
   }) {
     if (experimentalMacOSRenderer != null &&
         (!Platform.isMacOS ||
             !{'gpu', 'gpu-next'}.contains(experimentalMacOSRenderer))) {
-      throw ArgumentError.value(experimentalMacOSRenderer,
-          'experimentalMacOSRenderer', 'Expected gpu or gpu-next on macOS');
+      throw ArgumentError.value(
+        experimentalMacOSRenderer,
+        'experimentalMacOSRenderer',
+        'Expected gpu or gpu-next on macOS',
+      );
     }
     _hrSeekDemuxerOffset = mpvOptions['hr-seek-demuxer-offset'] ?? '0';
     _lavfProbeInfo = mpvOptions['demuxer-lavf-probe-info'];
@@ -51,21 +54,27 @@ class MpvBackend extends PlayerBackend {
       configuration: PlayerConfiguration(
         // Errors and progress come from the streams below.
         logLevel: MPVLogLevel.warn,
+        libass: experimentalMacOSSurface != null,
         vo: experimentalMacOSSurface == null ? 'null' : 'libmpv',
         nativeInitializationOptions: {
           if (experimentalMacOSSurface != null) ...{
             'wid': experimentalMacOSSurface.wid,
             'vid': 'auto',
+            'hwdec': 'auto',
             'cocoa-cb-renderer': experimentalMacOSRenderer ?? 'gpu-next',
             'cocoa-cb-10bit-context': 'yes',
           },
         },
       ),
     );
-    _video = experimentalMacOSSurface == null ? VideoController(_player,
-        configuration: VideoControllerConfiguration(
-          macOSRenderer: experimentalMacOSRenderer,
-        )) : null;
+    _video = experimentalMacOSSurface == null
+        ? VideoController(
+            _player,
+            configuration: VideoControllerConfiguration(
+              macOSRenderer: experimentalMacOSRenderer,
+            ),
+          )
+        : null;
     _ready = () async {
       for (final entry in mpvOptions.entries) {
         await _native.setProperty(entry.key, entry.value);
@@ -165,7 +174,7 @@ class MpvBackend extends PlayerBackend {
 
   late final Player _player;
   late final VideoController? _video;
-  ExperimentalMacOSHdrSurface? _experimentalMacOSSurface;
+  MacOSHdrSurface? _experimentalMacOSSurface;
   late final Future<void> _ready;
   final _subscriptions = <StreamSubscription<Object?>>[];
   NativePlayer get _native => _player.platform as NativePlayer;
@@ -766,7 +775,10 @@ class MpvBackend extends PlayerBackend {
               track['external'] != true,
         );
     if (!_disposed) {
-      await _native.setProperty('sub-visibility', bitmap ? 'yes' : 'no');
+      await _native.setProperty(
+        'sub-visibility',
+        (bitmap || _experimentalMacOSSurface != null) ? 'yes' : 'no',
+      );
       // A cached seek can bypass the demuxer's subtitle preroll and flush the
       // bitmap decoder without replaying its palette/object/display packets.
       await _native.setProperty(
@@ -975,7 +987,8 @@ class MpvBackend extends PlayerBackend {
       _native.setProperty(name, value);
 
   @override
-  bool get supportsPictureInPictureOutput => !isTvOS && _experimentalMacOSSurface == null;
+  bool get supportsPictureInPictureOutput =>
+      !isTvOS && _experimentalMacOSSurface == null;
   @override
   Future<int?> pictureInPictureHandle() => _player.handle;
 
@@ -1009,6 +1022,14 @@ class MpvBackend extends PlayerBackend {
         ),
       );
 
+  Future<void>? _closing;
+
+  @override
+  Future<void> close() {
+    dispose();
+    return _closing ?? Future.value();
+  }
+
   @override
   void dispose() {
     if (_disposed) return;
@@ -1023,9 +1044,15 @@ class MpvBackend extends PlayerBackend {
       unawaited(f.parent.delete(recursive: true).catchError((_) => f.parent));
     }
     _tempSubtitles.clear();
-    unawaited(_player.dispose().whenComplete(() async {
+    _closing = () async {
+      await _player.dispose();
       await _experimentalMacOSSurface?.dispose();
-    }));
+    }();
+    unawaited(
+      _closing!.catchError((Object error) {
+        debugPrint("Could not close mpv: $error");
+      }),
+    );
     super.dispose();
   }
 }

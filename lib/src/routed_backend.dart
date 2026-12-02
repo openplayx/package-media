@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:openplayx_playback/playback.dart';
 
 import 'mpv_backend.dart';
+import 'macos_mpv_backend.dart';
 
 /// A playback engine behind [PlayerBackend].
 enum MediaEngine { mpv, vlc }
@@ -81,7 +82,7 @@ class RoutedPlayerBackend extends PlayerBackend {
     PlayerBackend Function()? createMpv,
     PlayerBackend Function()? createVlc,
     this.fallback = true,
-  }) : _createMpv = createMpv ?? MpvBackend.new,
+  }) : _createMpv = createMpv ?? createMpvBackend,
        _createVlc = createVlc ?? LibVlcBackend.new;
 
   final EngineRouter router;
@@ -98,6 +99,15 @@ class RoutedPlayerBackend extends PlayerBackend {
   bool _failed = false;
   bool _disposed = false;
   final _current = ValueNotifier<PlayerBackend?>(null);
+  Future<void> _operations = Future.value();
+  Future<void>? _closing;
+  int _generation = 0;
+
+  Future<void> _enqueue(Future<void> Function() action) {
+    final next = _operations.then((_) => action());
+    _operations = next.catchError((Object _) {});
+    return next;
+  }
 
   /// The engine playing the current media (null before [open]).
   MediaEngine? get engine => _engine;
@@ -115,6 +125,11 @@ class RoutedPlayerBackend extends PlayerBackend {
     if (_engine == engine && _inner != null) return;
     final old = _inner;
     old?.removeListener(_forward);
+    _inner = null;
+    _engine = null;
+    _current.value = null;
+    await old?.close();
+    if (_disposed) return;
     _inner = engine == MediaEngine.mpv ? _createMpv() : _createVlc();
     _engine = engine;
     _inner!.addListener(_forward);
@@ -124,7 +139,6 @@ class RoutedPlayerBackend extends PlayerBackend {
       );
     }
     _current.value = _inner;
-    old?.dispose();
   }
 
   void _forward() {
@@ -153,14 +167,27 @@ class RoutedPlayerBackend extends PlayerBackend {
           !kIsWeb &&
           defaultTargetPlatform == TargetPlatform.iOS &&
           uri != null &&
-          MpvBackend.discImageExtensions.contains(EngineRouter.extensionOf(uri));
+          MpvBackend.discImageExtensions.contains(
+            EngineRouter.extensionOf(uri),
+          );
       if (other != null && uri != null && !skipVlcDiscFallback) {
         _fellBack = true;
         // Not while the failed engine is notifying: switching disposes it.
-        scheduleMicrotask(() async {
-          if (_disposed || _uri != uri) return;
-          await _switchTo(other);
-          await _inner!.open(uri);
+        final generation = _generation;
+        scheduleMicrotask(() {
+          unawaited(
+            _enqueue(() async {
+              if (_disposed || generation != _generation) return;
+              await _switchTo(other);
+              if (_disposed || generation != _generation) return;
+              await _inner!.open(uri);
+            }).catchError((Object _) {
+              if (!_disposed && generation == _generation) {
+                _failed = true;
+                value = _asError(value);
+              }
+            }),
+          );
         });
         return; // keep reporting "opening" while the other engine starts
       }
@@ -189,6 +216,7 @@ class RoutedPlayerBackend extends PlayerBackend {
     speed: s.speed,
     volume: s.volume,
     readSpeedMBps: s.readSpeedMBps,
+    videoOutput: s.videoOutput,
   );
 
   PlayerBackend get _active {
@@ -205,14 +233,19 @@ class RoutedPlayerBackend extends PlayerBackend {
       _inner?.pictureInPictureHandle();
 
   @override
-  Future<void> open(Uri uri) async {
-    _uri = uri;
-    _started = false;
-    _fellBack = false;
-    _fallbackOpened = false;
-    _failed = false;
-    await _switchTo(router.engineFor(uri));
-    await _inner!.open(uri);
+  Future<void> open(Uri uri) {
+    final generation = ++_generation;
+    return _enqueue(() async {
+      if (_disposed || generation != _generation) return;
+      _uri = uri;
+      _started = false;
+      _fellBack = false;
+      _fallbackOpened = false;
+      _failed = false;
+      await _switchTo(router.engineFor(uri));
+      if (_disposed || generation != _generation) return;
+      await _inner!.open(uri);
+    });
   }
 
   @override
@@ -265,6 +298,7 @@ class RoutedPlayerBackend extends PlayerBackend {
     _subtitleScale = scale;
     await _inner?.setSubtitleScale(scale);
   }
+
   @override
   Future<Uint8List> takeSnapshot() => _active.takeSnapshot();
   @override
@@ -283,11 +317,26 @@ class RoutedPlayerBackend extends PlayerBackend {
   );
 
   @override
+  Future<void> close() {
+    dispose();
+    return _closing!;
+  }
+
+  @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
     _inner?.removeListener(_forward);
-    _inner?.dispose();
+    ++_generation;
+    _closing = () async {
+      await _operations;
+      await _inner?.close();
+    }();
+    unawaited(
+      _closing!.catchError((Object error) {
+        debugPrint("Could not close routed player: $error");
+      }),
+    );
     _current.dispose();
     super.dispose();
   }
