@@ -136,7 +136,7 @@ case "$target" in
     mkdir -p "$runtime"
     for lib in winpthread stdc++; do cp "$(gcc -print-file-name=lib$lib.a)" "$runtime/"; done
     cp "$runtime/libwinpthread.a" "$runtime/libpthread.a"
-    link_flags="-L$(win "$runtime") -static-libgcc -static-libstdc++"
+    link_flags="-L$(win "$runtime") -static-libgcc -static-libstdc++ -lstdc++"
     system=windows; cpu=x86_64; family=x86_64
     libass_options=(-Dfontconfig=disabled -Ddirectwrite=enabled)
     # Render API over the app's OpenGL (ANGLE in media_kit_video); WASAPI.
