@@ -1,5 +1,8 @@
 # Playback format samples and checks
 
+HDR10/HDR10+/Dolby Vision 的真实输出验收见 [HDR_ACCEPTANCE.md](HDR_ACCEPTANCE.md)
+（ALL-28）；素材起播通过与真机 HDR 支持结论分别记录。
+
 Run the commands below from `package-media`. The manifest, preparation script,
 shared integration runner and report generator are maintained in this repository.
 
@@ -23,16 +26,16 @@ tool/test_materials.sh --platform ios --device <iPhone模拟器ID>
 
 各平台当前状态汇总（均存储在 [material-tests.json](material-tests.json)）：
 
-| 平台 | 清单 | 预计通过 (`pass`) | 已知允许失败 (`allow_failure`) |
-|---|---|---:|---:|
-| macOS | [405 项](MATERIAL_TESTS.md) | 394 | 11 |
-| Android | [405 项](MATERIAL_TESTS.android.md) | 395 | 10 |
-| iOS | [405 项](MATERIAL_TESTS.ios.md) | 394 | 11 |
-| tvOS | 405 项 | 394 | 11 |
-| Linux | 405 项 | 394 | 11 |
-| Windows | 405 项 | 394 | 11 |
+| 平台 | 清单 | 预计通过 (`pass`) | 已知允许失败 (`allow_failure`) | 待验证 (`unverified`) |
+|---|---|---:|---:|---:|
+| macOS | [414 项](MATERIAL_TESTS.md) | 403 | 11 | 0 |
+| Android | [414 项](MATERIAL_TESTS.android.md) | 395 | 10 | 9 |
+| iOS | [414 项](MATERIAL_TESTS.ios.md) | 403 | 11 | 0 |
+| tvOS | 414 项 | 394 | 11 | 9 |
+| Linux | 414 项 | 394 | 11 | 9 |
+| Windows | 414 项 | 394 | 11 | 9 |
 
-全平台共用同一份 `material-tests.json` 中的 405 个唯一素材用例，通过应用实际使用的 `auto` 路由验证。
+全平台共用同一份 `material-tests.json` 中的 414 个唯一素材用例，通过应用实际使用的 `auto` 路由验证。
 各平台独立记录已知豁免，不跨平台继承；未标记为 `allow_failure` 的项默认全部要求通过。
 
 省略移动端 `--device` 时选择可用模拟器。真机需显式添加 `--allow-physical-device`，并自动保留已安装应用；
@@ -174,3 +177,6 @@ receiver).
   after ~30–40 s of no user input. The example host app holds a
   `ProcessInfo.beginActivity([.userInitiated, .latencyCritical])` assertion in
   `AppDelegate.swift` so batched runs stay unthrottled (ALL-371).
+
+
+稀有音频实现、实际播放及平台边界见 [RARE_AUDIO.md](RARE_AUDIO.md)。

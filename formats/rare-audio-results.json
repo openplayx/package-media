@@ -1,0 +1,1053 @@
+{
+  "date": "2026-12-04",
+  "scope": "Original fixtures with actual RoutedPlayerBackend playback, library-backed XSP queue and independent reference decoders. Only explicitly recorded platforms/variants are verified; not a full material regression run.",
+  "samples": [
+    {
+      "id": "pack-all-336-sid",
+      "issue": "ALL-336",
+      "sha256": "077049f39947805ad1c7a46c14d13668bbdbceaae2f4a20639c64154c9c79289",
+      "bytes": 156,
+      "macos": {
+        "id": "pack-all-336-sid",
+        "ext": "sid",
+        "linear": [
+          "ALL-336"
+        ],
+        "probe": {
+          "container": "PSID v2 PAL 6581",
+          "duration_ms": 0,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "sid",
+          "channels": null,
+          "sample_rate": null
+        },
+        "note": "SID",
+        "metrics": {
+          "start_ms": 408,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 18,
+          "audio_played": 9,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": null,
+              "channels": 1,
+              "rate": 44100
+            }
+          ],
+          "duration_ms": 0,
+          "audio_rms": 0.097809,
+          "audio_hz": 440,
+          "audio_seconds": 2.7
+        },
+        "engine": "auto:vlc",
+        "result": "passed"
+      },
+      "ios": {
+        "id": "pack-all-336-sid",
+        "ext": "sid",
+        "linear": [
+          "ALL-336"
+        ],
+        "probe": {
+          "container": "PSID v2 PAL 6581",
+          "duration_ms": 0,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "sid",
+          "channels": null,
+          "sample_rate": null
+        },
+        "note": "SID",
+        "metrics": {
+          "start_ms": 410,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 18,
+          "audio_played": 9,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": null,
+              "channels": 1,
+              "rate": 44100
+            }
+          ],
+          "duration_ms": 0,
+          "audio_rms": 0.0978108,
+          "audio_hz": 440,
+          "audio_seconds": 2.7
+        },
+        "engine": "auto:vlc",
+        "result": "passed"
+      }
+    },
+    {
+      "id": "pack-all-342-dsm",
+      "issue": "ALL-342",
+      "sha256": "eaed929bee4655a23f0e994173e2a2badc10f6101ec6fd777f443f31c6c70482",
+      "bytes": 462,
+      "macos": {
+        "id": "pack-all-342-dsm",
+        "ext": "dsm",
+        "linear": [
+          "ALL-342"
+        ],
+        "probe": {
+          "container": "RIFF DSMF / DSIK v2",
+          "duration_ms": 3840,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "pcm_s8",
+          "channels": null,
+          "sample_rate": null
+        },
+        "note": "DSM",
+        "metrics": {
+          "start_ms": 592,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 6,
+          "audio_played": 6,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "pcm_f32le",
+              "channels": 2,
+              "rate": 48000
+            }
+          ],
+          "duration_ms": 3936,
+          "seekable": true,
+          "seek_from_ms": 1506,
+          "seek_landed_ms": 1975,
+          "end_status": "ended",
+          "end_tail_ms": 80,
+          "audio_rms": 0.138076,
+          "audio_hz": 443,
+          "audio_seconds": 3.4
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "ios": {
+        "id": "pack-all-342-dsm",
+        "ext": "dsm",
+        "linear": [
+          "ALL-342"
+        ],
+        "probe": {
+          "container": "RIFF DSMF / DSIK v2",
+          "duration_ms": 3840,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "pcm_s8",
+          "channels": null,
+          "sample_rate": null
+        },
+        "note": "DSM",
+        "metrics": {
+          "start_ms": 516,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 6,
+          "audio_played": 6,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "pcm_f32le",
+              "channels": 2,
+              "rate": 48000
+            }
+          ],
+          "duration_ms": 3936,
+          "seekable": true,
+          "seek_from_ms": 1519,
+          "seek_landed_ms": 2014,
+          "end_status": "ended",
+          "end_tail_ms": 281,
+          "audio_rms": 0.138037,
+          "audio_hz": 443,
+          "audio_seconds": 3.2
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      }
+    },
+    {
+      "id": "pack-all-354-uni",
+      "issue": "ALL-354",
+      "sha256": "3a34803e57cec1abc9aadffb13bb7ebba16d3baba2a7c7644f462d2fa9c96ffc",
+      "bytes": 316,
+      "macos": {
+        "id": "pack-all-354-uni",
+        "ext": "uni",
+        "linear": [
+          "ALL-354"
+        ],
+        "probe": {
+          "container": "APlayer UNIMod 1.06",
+          "duration_ms": 3840,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "pcm_s8",
+          "channels": null,
+          "sample_rate": null
+        },
+        "note": "UNI",
+        "metrics": {
+          "start_ms": 408,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 5,
+          "audio_played": 5,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "pcm_s16le",
+              "channels": 2,
+              "rate": 48000
+            }
+          ],
+          "duration_ms": 3925,
+          "seekable": true,
+          "seek_from_ms": 1426,
+          "seek_landed_ms": 1979,
+          "end_status": "ended",
+          "end_tail_ms": 195,
+          "audio_rms": 0.137003,
+          "audio_hz": 884,
+          "audio_seconds": 3.2
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "ios": {
+        "id": "pack-all-354-uni",
+        "ext": "uni",
+        "linear": [
+          "ALL-354"
+        ],
+        "probe": {
+          "container": "APlayer UNIMod 1.06",
+          "duration_ms": 3840,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "pcm_s8",
+          "channels": null,
+          "sample_rate": null
+        },
+        "note": "UNI",
+        "metrics": {
+          "start_ms": 411,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 5,
+          "audio_played": 5,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "pcm_s16le",
+              "channels": 2,
+              "rate": 48000
+            }
+          ],
+          "duration_ms": 3925,
+          "seekable": true,
+          "seek_from_ms": 1448,
+          "seek_landed_ms": 2019,
+          "end_status": "ended",
+          "end_tail_ms": 355,
+          "audio_rms": 0.136994,
+          "audio_hz": 884,
+          "audio_seconds": 3.0
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "independent_validation": {
+        "decoder": "libmikmod",
+        "duration_seconds": 3.900952380952381,
+        "rms": 0.13756868638812386
+      }
+    },
+    {
+      "id": "pack-all-343-dsp",
+      "issue": "ALL-343",
+      "sha256": "d8d75f3f009159c744bfa005e21af8df02efcf7c4bb2f5456b4c4d93978c19cd",
+      "bytes": 109811,
+      "macos": {
+        "id": "pack-all-343-dsp",
+        "ext": "dsp",
+        "linear": [
+          "ALL-343"
+        ],
+        "probe": {
+          "container": "Nintendo GC-ADPCM / DSP",
+          "duration_ms": 6000,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "adpcm_thp",
+          "channels": 1,
+          "sample_rate": 32000
+        },
+        "note": "DSP",
+        "metrics": {
+          "start_ms": 509,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 6,
+          "audio_played": 6,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "adpcm_thp",
+              "channels": 1,
+              "rate": 32000
+            }
+          ],
+          "duration_ms": 6000,
+          "seekable": true,
+          "seek_from_ms": 1438,
+          "seek_landed_ms": 2999,
+          "end_status": "ended",
+          "end_tail_ms": 237,
+          "audio_rms": 0.171134,
+          "audio_hz": 432,
+          "audio_seconds": 4.4
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "ios": {
+        "id": "pack-all-343-dsp",
+        "ext": "dsp",
+        "linear": [
+          "ALL-343"
+        ],
+        "probe": {
+          "container": "Nintendo GC-ADPCM / DSP",
+          "duration_ms": 6000,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "adpcm_thp",
+          "channels": 1,
+          "sample_rate": 32000
+        },
+        "note": "DSP",
+        "metrics": {
+          "start_ms": 410,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 5,
+          "audio_played": 5,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "adpcm_thp",
+              "channels": 1,
+              "rate": 32000
+            }
+          ],
+          "duration_ms": 6000,
+          "seekable": true,
+          "seek_from_ms": 1390,
+          "seek_landed_ms": 3025,
+          "end_status": "ended",
+          "end_tail_ms": 378,
+          "audio_rms": 0.172235,
+          "audio_hz": 435,
+          "audio_seconds": 4.0
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "independent_validation": {
+        "decoder": "VGAudio",
+        "duration_seconds": 6.0,
+        "rms": 0.17263307539074763
+      }
+    },
+    {
+      "id": "pack-all-364-hps",
+      "issue": "ALL-364",
+      "sha256": "b45a27037c8cf15ec2c758481788efce414e048b6ec7b247c3d247f2f2478222",
+      "bytes": 109920,
+      "macos": {
+        "id": "pack-all-364-hps",
+        "ext": "hps",
+        "linear": [
+          "ALL-364"
+        ],
+        "probe": {
+          "container": "Nintendo GC-ADPCM / HPS",
+          "duration_ms": 6000,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "adpcm_thp",
+          "channels": 1,
+          "sample_rate": 32000
+        },
+        "note": "HPS",
+        "metrics": {
+          "start_ms": 509,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 6,
+          "audio_played": 6,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "adpcm_thp",
+              "channels": 1,
+              "rate": 32000
+            }
+          ],
+          "duration_ms": 6000,
+          "seekable": true,
+          "seek_from_ms": 1524,
+          "seek_landed_ms": 3038,
+          "end_status": "ended",
+          "end_tail_ms": 221,
+          "audio_rms": 0.170623,
+          "audio_hz": 442,
+          "audio_seconds": 4.4
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "ios": {
+        "id": "pack-all-364-hps",
+        "ext": "hps",
+        "linear": [
+          "ALL-364"
+        ],
+        "probe": {
+          "container": "Nintendo GC-ADPCM / HPS",
+          "duration_ms": 6000,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "adpcm_thp",
+          "channels": 1,
+          "sample_rate": 32000
+        },
+        "note": "HPS",
+        "metrics": {
+          "start_ms": 410,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 5,
+          "audio_played": 5,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "adpcm_thp",
+              "channels": 1,
+              "rate": 32000
+            }
+          ],
+          "duration_ms": 6000,
+          "seekable": true,
+          "seek_from_ms": 1430,
+          "seek_landed_ms": 3023,
+          "end_status": "ended",
+          "end_tail_ms": 376,
+          "audio_rms": 0.172047,
+          "audio_hz": 434,
+          "audio_seconds": 4.0
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "independent_validation": {
+        "decoder": "VGAudio",
+        "duration_seconds": 6.0,
+        "rms": 0.17263307539074763
+      }
+    },
+    {
+      "id": "pack-all-274-aax",
+      "issue": "ALL-274",
+      "sha256": "632bc8d3ec95865df2c297b2a38611513507d224b91b7c9654fe7d275463654b",
+      "bytes": 108108,
+      "macos": {
+        "id": "pack-all-274-aax",
+        "ext": "aax",
+        "linear": [
+          "ALL-274"
+        ],
+        "probe": {
+          "container": "aax",
+          "duration_ms": 6001,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "adpcm_adx",
+          "channels": 1,
+          "sample_rate": 32000
+        },
+        "note": "AAX",
+        "metrics": {
+          "start_ms": 649,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 5,
+          "audio_played": 5,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "adpcm_adx",
+              "channels": 1,
+              "rate": 32000
+            }
+          ],
+          "duration_ms": 6002,
+          "seekable": true,
+          "seek_from_ms": 1427,
+          "seek_landed_ms": 3050,
+          "end_status": "ended",
+          "end_tail_ms": 200,
+          "audio_rms": 0.0881442,
+          "audio_hz": 438,
+          "audio_seconds": 4.4
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "ios": {
+        "id": "pack-all-274-aax",
+        "ext": "aax",
+        "linear": [
+          "ALL-274"
+        ],
+        "probe": {
+          "container": "aax",
+          "duration_ms": 6001,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "adpcm_adx",
+          "channels": 1,
+          "sample_rate": 32000
+        },
+        "note": "AAX",
+        "metrics": {
+          "start_ms": 516,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 6,
+          "audio_played": 6,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "adpcm_adx",
+              "channels": 1,
+              "rate": 32000
+            }
+          ],
+          "duration_ms": 6002,
+          "seekable": true,
+          "seek_from_ms": 1448,
+          "seek_landed_ms": 3062,
+          "end_status": "ended",
+          "end_tail_ms": 382,
+          "audio_rms": 0.0884474,
+          "audio_hz": 431,
+          "audio_seconds": 4.2
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      }
+    },
+    {
+      "id": "pack-all-356-ymf",
+      "issue": "ALL-356",
+      "sha256": "51050cb8e8b9b7fb380735210550be6f886dbfa7ff1ad1d38570f5bb9b03a802",
+      "bytes": 262528,
+      "macos": {
+        "id": "pack-all-356-ymf",
+        "ext": "ymf",
+        "linear": [
+          "ALL-356"
+        ],
+        "probe": {
+          "container": "Yuke YMF audio / stereo GC-ADPCM",
+          "duration_ms": 6000,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "adpcm_thp",
+          "channels": 2,
+          "sample_rate": 32000
+        },
+        "note": "YMF",
+        "metrics": {
+          "start_ms": 861,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 5,
+          "audio_played": 5,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "adpcm_thp",
+              "channels": 2,
+              "rate": 32000
+            }
+          ],
+          "duration_ms": 6000,
+          "seekable": true,
+          "seek_from_ms": 1623,
+          "seek_landed_ms": 2999,
+          "end_status": "ended",
+          "end_tail_ms": 255,
+          "audio_rms": 0.171737,
+          "audio_hz": 438,
+          "audio_seconds": 4.8
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "ios": {
+        "id": "pack-all-356-ymf",
+        "ext": "ymf",
+        "linear": [
+          "ALL-356"
+        ],
+        "probe": {
+          "container": "Yuke YMF audio / stereo GC-ADPCM",
+          "duration_ms": 6000,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "adpcm_thp",
+          "channels": 2,
+          "sample_rate": 32000
+        },
+        "note": "YMF",
+        "metrics": {
+          "start_ms": 547,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 6,
+          "audio_played": 6,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "adpcm_thp",
+              "channels": 2,
+              "rate": 32000
+            }
+          ],
+          "duration_ms": 6000,
+          "seekable": true,
+          "seek_from_ms": 1530,
+          "seek_landed_ms": 3000,
+          "end_status": "ended",
+          "end_tail_ms": 317,
+          "audio_rms": 0.172433,
+          "audio_hz": 429,
+          "audio_seconds": 4.4
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      }
+    },
+    {
+      "id": "pack-all-368-nmf",
+      "issue": "ALL-368",
+      "sha256": "d9a413e049c0f6f845df4961e6fd40c8a6466fe505a362593c070857f1a3d38f",
+      "bytes": 63028,
+      "macos": {
+        "id": "pack-all-368-nmf",
+        "ext": "nmf",
+        "linear": [
+          "ALL-368"
+        ],
+        "probe": {
+          "container": "NICE packet stream / single G.711 mu-law",
+          "duration_ms": 6000,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "pcm_mulaw",
+          "channels": 1,
+          "sample_rate": 8000
+        },
+        "note": "NMF",
+        "metrics": {
+          "start_ms": 518,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 6,
+          "audio_played": 6,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "pcm_mulaw",
+              "channels": 1,
+              "rate": 8000
+            }
+          ],
+          "duration_ms": 6000,
+          "seekable": true,
+          "seek_from_ms": 1475,
+          "seek_landed_ms": 3014,
+          "end_status": "ended",
+          "end_tail_ms": 193,
+          "audio_rms": 0.0886245,
+          "audio_hz": 440,
+          "audio_seconds": 4.4
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "ios": {
+        "id": "pack-all-368-nmf",
+        "ext": "nmf",
+        "linear": [
+          "ALL-368"
+        ],
+        "probe": {
+          "container": "NICE packet stream / single G.711 mu-law",
+          "duration_ms": 6000,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "pcm_mulaw",
+          "channels": 1,
+          "sample_rate": 8000
+        },
+        "note": "NMF",
+        "metrics": {
+          "start_ms": 515,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 6,
+          "audio_played": 6,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "pcm_mulaw",
+              "channels": 1,
+              "rate": 8000
+            }
+          ],
+          "duration_ms": 6000,
+          "seekable": true,
+          "seek_from_ms": 1487,
+          "seek_landed_ms": 3058,
+          "end_status": "ended",
+          "end_tail_ms": 371,
+          "audio_rms": 0.0886243,
+          "audio_hz": 440,
+          "audio_seconds": 4.2
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      }
+    },
+    {
+      "id": "pack-all-274-aax-clear",
+      "issue": "ALL-274",
+      "sha256": "7a71f363bb60b8323f204801255b249171ec57c18ea44ade59f75fd3015ecda7",
+      "bytes": 53041,
+      "macos": {
+        "id": "pack-all-274-aax-clear",
+        "ext": "aax",
+        "linear": [
+          "ALL-274"
+        ],
+        "probe": {
+          "container": "mov,mp4,m4a,3gp,3g2,mj2",
+          "duration_ms": 6000,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "aac",
+          "channels": 1,
+          "sample_rate": 32000
+        },
+        "note": "原创未加密 AAX-brand ISO BMFF / AAC；不是 Audible 服务下载文件，不代表 DRM 解密支持。",
+        "metrics": {
+          "start_ms": 647,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 5,
+          "audio_played": 5,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "aac",
+              "channels": 1,
+              "rate": 32000
+            }
+          ],
+          "duration_ms": 6000,
+          "seekable": true,
+          "seek_from_ms": 1467,
+          "seek_landed_ms": 3006,
+          "end_status": "ended",
+          "end_tail_ms": 177,
+          "audio_rms": 0.0883118,
+          "audio_hz": 440,
+          "audio_seconds": 4.4
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "ios": {
+        "id": "pack-all-274-aax-clear",
+        "ext": "aax",
+        "linear": [
+          "ALL-274"
+        ],
+        "probe": {
+          "container": "mov,mp4,m4a,3gp,3g2,mj2",
+          "duration_ms": 6000,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "aac",
+          "channels": 1,
+          "sample_rate": 32000
+        },
+        "note": "原创未加密 AAX-brand ISO BMFF / AAC；不是 Audible 服务下载文件，不代表 DRM 解密支持。",
+        "metrics": {
+          "start_ms": 412,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 5,
+          "audio_played": 5,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "aac",
+              "channels": 1,
+              "rate": 32000
+            }
+          ],
+          "duration_ms": 6000,
+          "seekable": true,
+          "seek_from_ms": 1480,
+          "seek_landed_ms": 3052,
+          "end_status": "ended",
+          "end_tail_ms": 345,
+          "audio_rms": 0.0883261,
+          "audio_hz": 440,
+          "audio_seconds": 4.0
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      }
+    },
+    {
+      "id": "app-all-355-xsp",
+      "issue": "ALL-355",
+      "sha256": "bc0ec949785539d734ceb1b5777a2a45e9159b1bcfd291b04313598e4a2193b0",
+      "bytes": 103,
+      "macos": {
+        "id": "app-all-355-xsp",
+        "ext": "m3u",
+        "linear": [
+          "ALL-355"
+        ],
+        "probe": {
+          "container": "RIFF DSMF / DSIK v2",
+          "duration_ms": 3840,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "pcm_s8",
+          "channels": null,
+          "sample_rate": null
+        },
+        "note": "Production XSP library SQL + resolved M3U + native playback",
+        "metrics": {
+          "start_ms": 507,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 6,
+          "audio_played": 6,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "pcm_f32le",
+              "channels": 2,
+              "rate": 48000
+            }
+          ],
+          "duration_ms": 3936,
+          "seekable": true,
+          "seek_from_ms": 1497,
+          "seek_landed_ms": 1985,
+          "end_status": "ended",
+          "end_tail_ms": 96,
+          "audio_rms": 0.138111,
+          "audio_hz": 441,
+          "audio_seconds": 3.4
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      },
+      "library": "Real LibraryService SQL + visible membership/resource evidence + PlaybackLauncher; no queryAsync mock",
+      "sources": [
+        {
+          "path": "fixtures/reference/original.xsp",
+          "sha256": "c6cea3f20ef44153b8c8cae627d1949cee5849ef292e4db626e7eca77168b2d8"
+        },
+        {
+          "path": "fixtures/audio/original.dsm",
+          "sha256": "eaed929bee4655a23f0e994173e2a2badc10f6101ec6fd777f443f31c6c70482"
+        }
+      ],
+      "ios": {
+        "id": "app-all-355-xsp",
+        "ext": "m3u",
+        "linear": [
+          "ALL-355"
+        ],
+        "probe": {
+          "container": "RIFF DSMF / DSIK v2",
+          "duration_ms": 3840,
+          "video_codec": null,
+          "pix_fmt": null,
+          "width": null,
+          "height": null,
+          "sar": null,
+          "audio_codec": "pcm_s8",
+          "channels": null,
+          "sample_rate": null
+        },
+        "note": "Production XSP library SQL + resolved M3U + native playback",
+        "metrics": {
+          "start_ms": 411,
+          "video_decoded": 0,
+          "video_displayed": 0,
+          "video_lost": 0,
+          "audio_decoded": 5,
+          "audio_played": 5,
+          "audio_lost": 0,
+          "tracks": [
+            {
+              "type": "audio",
+              "codec": "pcm_f32le",
+              "channels": 2,
+              "rate": 48000
+            }
+          ],
+          "duration_ms": 3936,
+          "seekable": true,
+          "seek_from_ms": 1456,
+          "seek_landed_ms": 1976,
+          "end_status": "ended",
+          "end_tail_ms": 273,
+          "audio_rms": 0.138089,
+          "audio_hz": 442,
+          "audio_seconds": 3.0
+        },
+        "engine": "auto:mpv",
+        "result": "passed"
+      }
+    }
+  ],
+  "source_revisions": {
+    "libmikmod": "74d86be303315242a2b580d58b2b72ec6346d588",
+    "VGAudio": "9d8f6ea04c83cccccb3dd7851a631bbd53a8dbbe"
+  },
+  "independent_ymf": {
+    "decoder": "vgmstream-cli upstream source",
+    "duration_seconds": 6.0,
+    "audio_rms": 0.17263307539074763,
+    "sample_rate": 32000,
+    "channels": 2
+  }
+}

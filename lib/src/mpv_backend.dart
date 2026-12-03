@@ -20,6 +20,9 @@ import 'package:media_kit/media_kit.dart';
 import 'tvos.dart';
 import 'experimental/macos_hdr_surface.dart';
 import 'ttml_subtitle.dart';
+import 'gc_audio.dart';
+import 'nmf_audio.dart';
+import 'protected_audio.dart';
 
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:openplayx_playback/playback.dart';
@@ -191,6 +194,8 @@ class MpvBackend extends PlayerBackend {
   bool _seekable = false;
   bool _disposed = false;
   _SplitVolumeServer? _splitServer;
+  GcAudioFile? _gcAudio;
+  NmfAudioFile? _nmfAudio;
 
   void _sync() {
     if (_disposed) return;
@@ -511,7 +516,7 @@ class MpvBackend extends PlayerBackend {
   @override
   Future<void> open(Uri uri) async {
     await _ready;
-    _session++;
+    final session = ++_session;
     _readSpeedMBps = null;
     _opened = true;
     _ended = false;
@@ -524,6 +529,10 @@ class MpvBackend extends PlayerBackend {
     final rawExt = rawDot <= 0
         ? ''
         : rawName.substring(rawDot + 1).toLowerCase();
+    if ((rawExt == 'aax' || rawExt == 'aaxc') && uri.isScheme('file') &&
+        await isProtectedAax(File.fromUri(uri))) {
+      throw const MediaInputUnsupported(MediaInputProblem.protectedAudio);
+    }
     if ((rawExt == 'strm' || rawExt == 'asx') && uri.isScheme('file')) {
       try {
         final content = await File.fromUri(uri).readAsString();
@@ -541,6 +550,36 @@ class MpvBackend extends PlayerBackend {
     _embeddedBitmapSelected = false;
     await _splitServer?.close();
     _splitServer = null;
+    final previousGcAudio = _gcAudio;
+    _gcAudio = null;
+    if (previousGcAudio != null) {
+      await _player.stop();
+      await previousGcAudio.close();
+    }
+    final previousNmfAudio = _nmfAudio;
+    _nmfAudio = null;
+    if (previousNmfAudio != null) {
+      await _player.stop();
+      await previousNmfAudio.close();
+    }
+    if ({'dsp', 'hps', 'ymf'}.contains(ext) && target.isScheme('file')) {
+      final prepared = await GcAudioFile.prepare(File.fromUri(target), ext);
+      if (_disposed || session != _session) {
+        await prepared.close();
+        return;
+      }
+      _gcAudio = prepared;
+      target = _gcAudio!.file.uri;
+    }
+    if (ext == 'nmf' && target.isScheme('file')) {
+      final prepared = await NmfAudioFile.prepare(File.fromUri(target));
+      if (_disposed || session != _session) {
+        await prepared.close();
+        return;
+      }
+      _nmfAudio = prepared;
+      target = prepared.file.uri;
+    }
     final lavfFormat = gmeExtensions.contains(ext)
         ? 'libgme'
         : (lavfFormatByExtension[ext] ?? '');
@@ -1046,6 +1085,10 @@ class MpvBackend extends PlayerBackend {
     _tempSubtitles.clear();
     _closing = () async {
       await _player.dispose();
+      await _gcAudio?.close();
+      _gcAudio = null;
+      await _nmfAudio?.close();
+      _nmfAudio = null;
       await _experimentalMacOSSurface?.dispose();
     }();
     unawaited(

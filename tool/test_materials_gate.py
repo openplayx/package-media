@@ -136,7 +136,7 @@ class GateTest(unittest.TestCase):
         baseline_path = SCRIPT.parents[1] / 'formats' / 'material-tests.json'
         raw = json.loads(baseline_path.read_text(encoding='utf-8'))
         self.assertIsInstance(raw, list)
-        self.assertEqual(len(raw), 405)
+        self.assertEqual(len(raw), 414)
         expected_keys = list(raw[0].keys())
         self.assertIn('path', expected_keys)
         self.assertIn('properties', expected_keys)
@@ -154,7 +154,7 @@ class GateTest(unittest.TestCase):
         mac = read_baseline(baseline_path, platform='macos')
         self.assertEqual(mac['platform'], 'macos')
         identities = {(c['suite'], c['engine'], c['id']) for c in mac['cases'] if c['engine'] == 'auto'}
-        self.assertEqual(len(identities), 405)
+        self.assertEqual(len(identities), 414)
         for platform in ['android', 'ios', 'tvos', 'linux', 'windows']:
             other = read_baseline(baseline_path, platform=platform)
             self.assertEqual(other['platform'], platform)

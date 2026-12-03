@@ -1,0 +1,1008 @@
+{
+  "date": "2026-12-03",
+  "issue": "ALL-29",
+  "scope": "MpvBackend debug component negotiation diagnostics; not installed production app, audible output, passthrough, or spatial certification",
+  "final_test": {
+    "exit_code": 0,
+    "test_count": 1,
+    "observation_count": 6,
+    "log": "build/audio-acceptance-20261203/flutter-negotiation.log",
+    "log_sha256": "91d71572084f7f3561d9916639be9dd220412bd709bd8d1870aedca7beb1d82e"
+  },
+  "gate_unit_tests": 8,
+  "acceptance_complete": false,
+  "hardware_blocker": "User confirms no physical Apple TV / Android TV or compatible receiver available",
+  "attempts": [
+    {
+      "log": "flutter.log",
+      "exit_code": 79,
+      "reason": "Host stopped without runtime evidence; view/frame initialization revised"
+    },
+    {
+      "log": "flutter-controls.log",
+      "exit_code": 1,
+      "reason": "FFmpeg libmikmod missing mem.h; fixed"
+    },
+    {
+      "log": "flutter-final.log",
+      "exit_code": 1,
+      "reason": "Raw looping streams report zero time; not classified as sustained playback success"
+    },
+    {
+      "log": "flutter-negotiation.log",
+      "exit_code": 0,
+      "reason": "Scoped PCM negotiation, timestamped control clock/track switch and invalid input checks"
+    }
+  ],
+  "runtime_sha256": "d36e8bf23d92211e7f35bbb00b02cd879a35a9fdabc4bdca8ca97c4b59e07a0e",
+  "bundle_manifest_sha256": "b6ad52e2745eee7a93e70f2477d16fdaf234811df795662fbcb6dc96b725e98e",
+  "source_context": [
+    {
+      "repository": "package-media",
+      "commit": "eaa4c01a0d797a73dda0350a22bf7db12d5ac05a",
+      "dirty": true
+    },
+    {
+      "repository": "package-libvlc",
+      "commit": "aa7b32115e4f3ccd34bfce6e8e622191dc25775b",
+      "dirty": true
+    },
+    {
+      "repository": "ffmpeg-package",
+      "commit": "4584a799484f023bf98423a94770da6bfb6a543e",
+      "dirty": true
+    },
+    {
+      "repository": "openplayx",
+      "commit": "383e960f61029674a7bc342ba6b8e86bdcae88fd",
+      "dirty": true
+    }
+  ],
+  "source_files": [
+    {
+      "path": "tool/audio_acceptance.py",
+      "sha256": "4ff10c82b5ec2a534cf6f5ed28666dbc6f68d6677c43f26aa12c939aa5e6a6b5"
+    },
+    {
+      "path": "tool/prepare_audio_controls.py",
+      "sha256": "89fc871d0c3a783da9cca64f51c81de531aa6e27a76bbf809c21d6a0753d7161"
+    },
+    {
+      "path": "example/integration_test/audio_output_audit_test.dart",
+      "sha256": "a5210285bccc70bbebb4a3f7a8c40b91bdbee249f971f9c0998586afd872d837"
+    },
+    {
+      "path": "lib/src/mpv_backend.dart",
+      "sha256": "fdc802e9e88bc392d8cf29870d0978256b3eb4cd1acff81d1a7b8db54b1a50fe"
+    },
+    {
+      "path": "formats/audio-samples.json",
+      "sha256": "cb443587d6c4cd82e2f54107aa360c9108587cf75fa4e770ad2d42903f46d5fa"
+    }
+  ],
+  "observations": [
+    {
+      "id": "truehd",
+      "scope": "MpvBackend component host; default system audio; not product router or receiver certification",
+      "os": "Version 27.2.1 (Build 26B131)",
+      "properties": {
+        "mpv-version": "mpv v0.42.0-UNKNOWN",
+        "ffmpeg-version": 9.1,
+        "audio-codec-name": "truehd",
+        "audio-params": {
+          "samplerate": 48000,
+          "channel-count": 1,
+          "channels": "mono",
+          "hr-channels": "mono",
+          "format": "s32"
+        },
+        "audio-out-params": {
+          "samplerate": 48000,
+          "channel-count": 2,
+          "channels": "stereo",
+          "hr-channels": "stereo",
+          "format": "s32"
+        },
+        "current-ao": "coreaudio",
+        "audio-device": "auto",
+        "audio-device-list": [
+          {
+            "name": "auto",
+            "description": "Autoselect device"
+          },
+          {
+            "name": "coreaudio/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "coreaudio/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "coreaudio/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          },
+          {
+            "name": "avfoundation/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "avfoundation/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "avfoundation/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          }
+        ],
+        "audio-spdif": "",
+        "audio-channels": "auto-safe",
+        "audio-delay": 0.0,
+        "avsync": "",
+        "time-pos": 0.0,
+        "audio-pts": -0.055137,
+        "duration": 2.999167,
+        "track-list": [
+          {
+            "id": 1,
+            "type": "audio",
+            "audio-channels": 1,
+            "image": false,
+            "albumart": false,
+            "default": false,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": true,
+            "main-selection": 0,
+            "ff-index": 0,
+            "decoder": "truehd",
+            "decoder-desc": "TrueHD",
+            "codec": "truehd",
+            "codec-desc": "TrueHD",
+            "demux-channel-count": 1,
+            "demux-channels": "mono",
+            "demux-samplerate": 48000,
+            "format-name": "s32"
+          }
+        ]
+      },
+      "expected_error": false,
+      "position_ms": 0,
+      "status": "playing",
+      "audio_track_count": 1,
+      "track_switch": "not_run: single audio track"
+    },
+    {
+      "id": "dtshd",
+      "scope": "MpvBackend component host; default system audio; not product router or receiver certification",
+      "os": "Version 27.2.1 (Build 26B131)",
+      "properties": {
+        "mpv-version": "mpv v0.42.0-UNKNOWN",
+        "ffmpeg-version": 9.1,
+        "audio-codec-name": "dts",
+        "audio-params": {
+          "samplerate": 48000,
+          "channel-count": 8,
+          "channels": "7.1(wide)",
+          "hr-channels": "7.1(wide)",
+          "format": "s32p"
+        },
+        "audio-out-params": {
+          "samplerate": 48000,
+          "channel-count": 2,
+          "channels": "stereo",
+          "hr-channels": "stereo",
+          "format": "s32p"
+        },
+        "current-ao": "coreaudio",
+        "audio-device": "auto",
+        "audio-device-list": [
+          {
+            "name": "auto",
+            "description": "Autoselect device"
+          },
+          {
+            "name": "coreaudio/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "coreaudio/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "coreaudio/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          },
+          {
+            "name": "avfoundation/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "avfoundation/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "avfoundation/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          }
+        ],
+        "audio-spdif": "",
+        "audio-channels": "auto-safe",
+        "audio-delay": 0.0,
+        "avsync": "",
+        "time-pos": 2.951617,
+        "audio-pts": 2.955831,
+        "duration": 12.490667,
+        "track-list": [
+          {
+            "id": 1,
+            "type": "audio",
+            "audio-channels": 8,
+            "image": false,
+            "albumart": false,
+            "default": false,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": true,
+            "main-selection": 0,
+            "ff-index": 0,
+            "decoder": "dca",
+            "decoder-desc": "DCA (DTS Coherent Acoustics)",
+            "codec": "dts",
+            "codec-desc": "DCA (DTS Coherent Acoustics)",
+            "codec-profile": "DTS-HD MA",
+            "demux-channel-count": 8,
+            "demux-channels": "7.1(wide)",
+            "demux-samplerate": 48000,
+            "format-name": "s32p"
+          }
+        ]
+      },
+      "expected_error": false,
+      "position_ms": 2919,
+      "status": "playing",
+      "audio_track_count": 1,
+      "track_switch": "not_run: single audio track"
+    },
+    {
+      "id": "atmos",
+      "scope": "MpvBackend component host; default system audio; not product router or receiver certification",
+      "os": "Version 27.2.1 (Build 26B131)",
+      "properties": {
+        "mpv-version": "mpv v0.42.0-UNKNOWN",
+        "ffmpeg-version": 9.1,
+        "audio-codec-name": "truehd",
+        "audio-params": {
+          "samplerate": 48000,
+          "channel-count": 8,
+          "channels": "7.1",
+          "hr-channels": "7.1",
+          "format": "s32"
+        },
+        "audio-out-params": {
+          "samplerate": 48000,
+          "channel-count": 2,
+          "channels": "stereo",
+          "hr-channels": "stereo",
+          "format": "s32"
+        },
+        "current-ao": "coreaudio",
+        "audio-device": "auto",
+        "audio-device-list": [
+          {
+            "name": "auto",
+            "description": "Autoselect device"
+          },
+          {
+            "name": "coreaudio/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "coreaudio/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "coreaudio/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          },
+          {
+            "name": "avfoundation/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "avfoundation/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "avfoundation/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          }
+        ],
+        "audio-spdif": "",
+        "audio-channels": "auto-safe",
+        "audio-delay": 0.0,
+        "avsync": "",
+        "time-pos": 0.0,
+        "audio-pts": -0.136592,
+        "duration": 0.105833,
+        "track-list": [
+          {
+            "id": 1,
+            "type": "audio",
+            "audio-channels": 8,
+            "image": false,
+            "albumart": false,
+            "default": false,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": true,
+            "main-selection": 0,
+            "ff-index": 0,
+            "decoder": "truehd",
+            "decoder-desc": "TrueHD",
+            "codec": "truehd",
+            "codec-desc": "TrueHD",
+            "codec-profile": "Dolby TrueHD + Dolby Atmos",
+            "demux-channel-count": 8,
+            "demux-channels": "7.1",
+            "demux-samplerate": 48000,
+            "format-name": "s32"
+          }
+        ]
+      },
+      "expected_error": false,
+      "position_ms": 0,
+      "status": "playing",
+      "audio_track_count": 1,
+      "track_switch": "not_run: single audio track"
+    },
+    {
+      "id": "dtsx",
+      "scope": "MpvBackend component host; default system audio; not product router or receiver certification",
+      "os": "Version 27.2.1 (Build 26B131)",
+      "properties": {
+        "mpv-version": "mpv v0.42.0-UNKNOWN",
+        "ffmpeg-version": 9.1,
+        "audio-codec-name": "dts",
+        "audio-params": {
+          "samplerate": 48000,
+          "channel-count": 8,
+          "channels": "7.1",
+          "hr-channels": "7.1",
+          "format": "s32p"
+        },
+        "audio-out-params": {
+          "samplerate": 48000,
+          "channel-count": 2,
+          "channels": "stereo",
+          "hr-channels": "stereo",
+          "format": "s32p"
+        },
+        "current-ao": "coreaudio",
+        "audio-device": "auto",
+        "audio-device-list": [
+          {
+            "name": "auto",
+            "description": "Autoselect device"
+          },
+          {
+            "name": "coreaudio/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "coreaudio/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "coreaudio/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          },
+          {
+            "name": "avfoundation/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "avfoundation/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "avfoundation/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          }
+        ],
+        "audio-spdif": "",
+        "audio-channels": "auto-safe",
+        "audio-delay": 0.0,
+        "avsync": "",
+        "time-pos": 0.0,
+        "audio-pts": -0.226183,
+        "duration": 0.010667,
+        "track-list": [
+          {
+            "id": 1,
+            "type": "audio",
+            "audio-channels": 8,
+            "image": false,
+            "albumart": false,
+            "default": false,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": true,
+            "main-selection": 0,
+            "ff-index": 0,
+            "decoder": "dca",
+            "decoder-desc": "DCA (DTS Coherent Acoustics)",
+            "codec": "dts",
+            "codec-desc": "DCA (DTS Coherent Acoustics)",
+            "codec-profile": "DTS-HD MA + DTS:X",
+            "demux-channel-count": 8,
+            "demux-channels": "7.1",
+            "demux-samplerate": 48000,
+            "format-name": "s32p"
+          }
+        ]
+      },
+      "expected_error": false,
+      "position_ms": 0,
+      "status": "playing",
+      "audio_track_count": 1,
+      "track_switch": "not_run: single audio track"
+    },
+    {
+      "id": "channel-control",
+      "scope": "MpvBackend component host; default system audio; not product router or receiver certification",
+      "os": "Version 27.2.1 (Build 26B131)",
+      "properties": {
+        "mpv-version": "mpv v0.42.0-UNKNOWN",
+        "ffmpeg-version": 9.1,
+        "audio-codec-name": "truehd",
+        "audio-params": {
+          "samplerate": 48000,
+          "channel-count": 6,
+          "channels": "5.1(side)",
+          "hr-channels": "5.1(side)",
+          "format": "s32"
+        },
+        "audio-out-params": {
+          "samplerate": 48000,
+          "channel-count": 2,
+          "channels": "stereo",
+          "hr-channels": "stereo",
+          "format": "s32"
+        },
+        "current-ao": "coreaudio",
+        "audio-device": "auto",
+        "audio-device-list": [
+          {
+            "name": "auto",
+            "description": "Autoselect device"
+          },
+          {
+            "name": "coreaudio/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "coreaudio/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "coreaudio/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          },
+          {
+            "name": "avfoundation/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "avfoundation/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "avfoundation/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          }
+        ],
+        "audio-spdif": "",
+        "audio-channels": "auto-safe",
+        "audio-delay": 0.0,
+        "avsync": 7e-06,
+        "time-pos": 2.68,
+        "audio-pts": 2.667517,
+        "duration": 8.0,
+        "track-list": [
+          {
+            "id": 1,
+            "type": "video",
+            "src-id": 1,
+            "image": false,
+            "albumart": false,
+            "default": false,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": true,
+            "main-selection": 0,
+            "ff-index": 0,
+            "decoder": "h264",
+            "decoder-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "codec": "h264",
+            "codec-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "codec-profile": "Constrained Baseline",
+            "demux-w": 320,
+            "demux-h": 240,
+            "demux-fps": 25.0,
+            "demux-par": 1.0,
+            "metadata": {
+              "ENCODER": "Lavc63.24.100 libx264",
+              "DURATION": "00:00:08.000000000"
+            }
+          },
+          {
+            "id": 1,
+            "type": "audio",
+            "src-id": 2,
+            "title": "CC0 channel tones A",
+            "audio-channels": 6,
+            "image": false,
+            "albumart": false,
+            "default": true,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": true,
+            "main-selection": 0,
+            "ff-index": 1,
+            "decoder": "truehd",
+            "decoder-desc": "TrueHD",
+            "codec": "truehd",
+            "codec-desc": "TrueHD",
+            "demux-channel-count": 6,
+            "demux-channels": "5.1(side)",
+            "demux-samplerate": 48000,
+            "metadata": {
+              "ENCODER": "Lavc63.24.100 truehd",
+              "DURATION": "00:00:08.000000000"
+            }
+          },
+          {
+            "id": 2,
+            "type": "audio",
+            "src-id": 3,
+            "title": "CC0 channel tones B",
+            "audio-channels": 6,
+            "image": false,
+            "albumart": false,
+            "default": false,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": false,
+            "ff-index": 2,
+            "codec": "truehd",
+            "demux-channel-count": 6,
+            "demux-channels": "unknown6",
+            "demux-samplerate": 48000,
+            "metadata": {
+              "ENCODER": "Lavc63.24.100 truehd",
+              "DURATION": "00:00:08.000000000"
+            }
+          }
+        ]
+      },
+      "expected_error": false,
+      "position_ms": 2679,
+      "status": "playing",
+      "audio_track_count": 2,
+      "selected_second_track": "2",
+      "restored_first_track": "1"
+    },
+    {
+      "id": "invalid-control",
+      "scope": "MpvBackend component host; default system audio; not product router or receiver certification",
+      "os": "Version 27.2.1 (Build 26B131)",
+      "properties": {
+        "mpv-version": "mpv v0.42.0-UNKNOWN",
+        "ffmpeg-version": 9.1,
+        "audio-codec-name": "",
+        "audio-params": "",
+        "audio-out-params": "",
+        "current-ao": "",
+        "audio-device": "auto",
+        "audio-device-list": [
+          {
+            "name": "auto",
+            "description": "Autoselect device"
+          },
+          {
+            "name": "coreaudio/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "coreaudio/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "coreaudio/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          },
+          {
+            "name": "avfoundation/4C2D1710-0000-0000-0122-0103803F2478",
+            "description": "LU28R55"
+          },
+          {
+            "name": "avfoundation/AppleUSBAudioEngine:Generic:AB13X USB Audio:20210926172016:1",
+            "description": "AB13X USB Audio"
+          },
+          {
+            "name": "avfoundation/BuiltInSpeakerDevice",
+            "description": "Mac Studio扬声器"
+          }
+        ],
+        "audio-spdif": "",
+        "audio-channels": "auto-safe",
+        "audio-delay": 0.0,
+        "avsync": "",
+        "time-pos": "",
+        "audio-pts": "",
+        "duration": "",
+        "track-list": []
+      },
+      "expected_error": true,
+      "position_ms": 0,
+      "status": "error",
+      "audio_track_count": 0,
+      "track_switch": "not_run: single audio track"
+    }
+  ],
+  "reference_pcm": [
+    {
+      "id": "truehd",
+      "sha256": "8a084dfcc9efbdd83c20a7f20cb2878a4eac931e4393d98416e2f42ced87fc02",
+      "command": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        "test-materials/playback/fixtures/audio/truehd.thd",
+        "-t",
+        "3",
+        "-map",
+        "0:a:0",
+        "-c:a",
+        "pcm_f32le",
+        "-f",
+        "f32le",
+        "pipe:1"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "decoded_frames": 144000,
+      "channel_rms": [
+        0.08836868265239864
+      ],
+      "scope": "Host reference FFmpeg PCM; not installed playback backend or audible device evidence"
+    },
+    {
+      "id": "dtshd",
+      "sha256": "227f1008f9529b2bdf937ce856d2562d0128162ac930e2579ef4b8fd7474ee18",
+      "command": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        "test-materials/playback/public/ffmpeg-fate/master_audio_7.1_24bit.dts",
+        "-t",
+        "3",
+        "-map",
+        "0:a:0",
+        "-c:a",
+        "pcm_f32le",
+        "-f",
+        "f32le",
+        "pipe:1"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "decoded_frames": 144000,
+      "channel_rms": [
+        6.331085652201915e-05,
+        3.9828909444212584e-05,
+        8.730856568014094e-05,
+        7.406995365561832e-07,
+        2.6223777119676687e-05,
+        2.5318025380675965e-05,
+        1.510473888154073e-05,
+        1.1576454053665134e-05
+      ],
+      "scope": "Host reference FFmpeg PCM; not installed playback backend or audible device evidence"
+    },
+    {
+      "id": "atmos",
+      "sha256": "020c9b9e67f80de105663af191740f8b60f550107c9f765b632f4cd5efb1c6ab",
+      "command": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        "test-materials/playback/public/ffmpeg-fate/atmos.thd",
+        "-t",
+        "3",
+        "-map",
+        "0:a:0",
+        "-c:a",
+        "pcm_f32le",
+        "-f",
+        "f32le",
+        "pipe:1"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "decoded_frames": 5120,
+      "channel_rms": [
+        0.04767319388096651,
+        0.08063707969702577,
+        0.12681991511836094,
+        0.008271729296611153,
+        0.010854333256087784,
+        0.012234010314631285,
+        0.020694760569004836,
+        0.023564730666996585
+      ],
+      "scope": "Host reference FFmpeg PCM; not installed playback backend or audible device evidence"
+    },
+    {
+      "id": "dtsx",
+      "sha256": "f3b5ac8a758fbf341805d00878a91507c4c663f9466a1bb56a5a3a93813da517",
+      "command": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        "test-materials/playback/public/ffmpeg-fate/dtsx_7.1.4_24bit.dts",
+        "-t",
+        "3",
+        "-map",
+        "0:a:0",
+        "-c:a",
+        "pcm_f32le",
+        "-f",
+        "f32le",
+        "pipe:1"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "decoded_frames": 1024,
+      "channel_rms": [
+        0.003008003716024087,
+        0.00694313194701849,
+        0.012989097193242077,
+        0.0,
+        0.0003372546966779786,
+        0.00040035164594602515,
+        0.0018584179761798243,
+        0.0012994591954260512
+      ],
+      "scope": "Host reference FFmpeg PCM; not installed playback backend or audible device evidence"
+    }
+  ],
+  "original_controls": {
+    "license": "CC0-1.0; original synthetic OpenPlayX control",
+    "command": [
+      "ffmpeg",
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=size=320x240:rate=25:duration=8",
+      "-f",
+      "lavfi",
+      "-i",
+      "aevalsrc=0.04*sin(2*PI*300*t)|0.04*sin(2*PI*400*t)|0.04*sin(2*PI*500*t)|0.04*sin(2*PI*60*t)|0.04*sin(2*PI*700*t)|0.04*sin(2*PI*800*t):s=48000:d=8:c=5.1",
+      "-f",
+      "lavfi",
+      "-i",
+      "aevalsrc=0.04*sin(2*PI*450.0*t)|0.04*sin(2*PI*600.0*t)|0.04*sin(2*PI*750.0*t)|0.04*sin(2*PI*90.0*t)|0.04*sin(2*PI*1050.0*t)|0.04*sin(2*PI*1200.0*t):s=48000:d=8:c=5.1",
+      "-map",
+      "0:v",
+      "-map",
+      "1:a",
+      "-map",
+      "2:a",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      "-c:a",
+      "truehd",
+      "-strict",
+      "-2",
+      "-metadata:s:a:0",
+      "title=CC0 channel tones A",
+      "-metadata:s:a:1",
+      "title=CC0 channel tones B",
+      "package-media/build/audio-acceptance-20261203/controls/channel-control.mkv"
+    ],
+    "audio_tracks": 2,
+    "input_channels": 6,
+    "track_a_channel_hz": [
+      300,
+      400,
+      500,
+      60,
+      700,
+      800
+    ],
+    "track_b_channel_hz": [
+      450.0,
+      600.0,
+      750.0,
+      90.0,
+      1050.0,
+      1200.0
+    ],
+    "limitation": "Constant tones and color motion; no AV sync pulse reference or object metadata",
+    "samples": [
+      {
+        "id": "channel-control",
+        "path": "/Users/zyl/codes/mygithub/openplayx/package-media/build/audio-acceptance-20261203/controls/channel-control.mkv",
+        "sha256": "1b2e57d0b94fc6189b9bb2f3464bf2301a7cb0dc9eb69126dec2f7cfbb12b536"
+      },
+      {
+        "id": "invalid-control",
+        "path": "/Users/zyl/codes/mygithub/openplayx/package-media/build/audio-acceptance-20261203/controls/invalid-audio.mka",
+        "expected_error": true,
+        "sha256": "f4f6cf7c967c59b548b6c31e9f6509cf2b90064177237f4c6531e54d695ab658"
+      }
+    ]
+  },
+  "control_reference": [
+    {
+      "track": 1,
+      "command": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        "package-media/build/audio-acceptance-20261203/controls/channel-control.mkv",
+        "-map",
+        "0:a:0",
+        "-t",
+        "2",
+        "-f",
+        "f32le",
+        "-c:a",
+        "pcm_f32le",
+        "pipe:1"
+      ],
+      "metrics": [
+        {
+          "channel_index": 0,
+          "hz": 299.75,
+          "rms": 0.028284269552581596,
+          "expected_hz": 300
+        },
+        {
+          "channel_index": 1,
+          "hz": 399.75,
+          "rms": 0.028284268784692757,
+          "expected_hz": 400
+        },
+        {
+          "channel_index": 2,
+          "hz": 499.75,
+          "rms": 0.028284262813474546,
+          "expected_hz": 500
+        },
+        {
+          "channel_index": 3,
+          "hz": 59.75,
+          "rms": 0.028284269323004547,
+          "expected_hz": 60
+        },
+        {
+          "channel_index": 4,
+          "hz": 699.75,
+          "rms": 0.02828426848080709,
+          "expected_hz": 700
+        },
+        {
+          "channel_index": 5,
+          "hz": 799.75,
+          "rms": 0.02828427069909822,
+          "expected_hz": 800
+        }
+      ]
+    },
+    {
+      "track": 2,
+      "command": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        "package-media/build/audio-acceptance-20261203/controls/channel-control.mkv",
+        "-map",
+        "0:a:1",
+        "-t",
+        "2",
+        "-f",
+        "f32le",
+        "-c:a",
+        "pcm_f32le",
+        "pipe:1"
+      ],
+      "metrics": [
+        {
+          "channel_index": 0,
+          "hz": 449.75,
+          "rms": 0.028284271408368915,
+          "expected_hz": 450.0
+        },
+        {
+          "channel_index": 1,
+          "hz": 599.75,
+          "rms": 0.02828427387189175,
+          "expected_hz": 600.0
+        },
+        {
+          "channel_index": 2,
+          "hz": 749.75,
+          "rms": 0.02828426337224837,
+          "expected_hz": 750.0
+        },
+        {
+          "channel_index": 3,
+          "hz": 89.75,
+          "rms": 0.02828426893302291,
+          "expected_hz": 90.0
+        },
+        {
+          "channel_index": 4,
+          "hz": 1049.75,
+          "rms": 0.028284271408368915,
+          "expected_hz": 1050.0
+        },
+        {
+          "channel_index": 5,
+          "hz": 1199.75,
+          "rms": 0.028284283691420078,
+          "expected_hz": 1200.0
+        }
+      ]
+    }
+  ]
+}

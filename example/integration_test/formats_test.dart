@@ -663,6 +663,7 @@ class _Check {
       }
     }
 
+    double? mmfBeforeSeekRms;
     // 5. Forward seek to the middle. Not closer to the end: with the afile
     // output libVLC reaches the end of short files early after a late seek.
     if (expectations['seek'] == true) {
@@ -675,6 +676,21 @@ class _Check {
             ? total ~/ 2
             : const Duration(seconds: 4);
         final from = backend.value.position;
+        if (isMpv() && sample['ext'] == 'mmf') {
+          final levels = [
+            for (final f in frames)
+              if (f.$1.isFinite) f.$1,
+          ]..sort();
+          if (levels.isNotEmpty) {
+            mmfBeforeSeekRms = math
+                .pow(10, levels[levels.length ~/ 2] / 20)
+                .toDouble();
+            metrics['audio_before_seek_rms'] = mmfBeforeSeekRms;
+          }
+          // ALL-373: a whole-playback median can hide the quieter audio
+          // after seeking. Measure that interval independently.
+          frames.clear();
+        }
         await backend.seek(target);
         if (backend.value.status == PlaybackStatus.paused ||
             backend.value.status == PlaybackStatus.ended) {
@@ -787,6 +803,13 @@ class _Check {
         metrics['audio_seconds'] = double.parse(
           level.seconds.toStringAsFixed(2),
         );
+        if (mmfBeforeSeekRms != null && mmfBeforeSeekRms > 0) {
+          final ratio = level.rms / mmfBeforeSeekRms;
+          metrics['audio_seek_rms_ratio'] = ratio;
+          if (ratio < 0.5 || ratio > 2) {
+            fail('MMF seek changed audio level: RMS ratio $ratio');
+          }
+        }
         if (tone != null) {
           if (level.rms < 0.005) {
             fail('silent: RMS ${level.rms.toStringAsFixed(4)}, tone expected');

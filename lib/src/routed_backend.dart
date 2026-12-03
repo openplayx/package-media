@@ -34,6 +34,9 @@ class EngineRouter {
     'mpc': MediaEngine.vlc,
     'mpp': MediaEngine.vlc,
     'mp+': MediaEngine.vlc,
+    'cda': MediaEngine.vlc,
+    // SID uses VLC's sidplay2/reSID module, absent from FFmpeg's demuxers.
+    'sid': MediaEngine.vlc,
   };
 
   final MediaEngine defaultEngine;

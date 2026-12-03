@@ -35,6 +35,9 @@ range and renderer, with English and Chinese localization.
 
 ## Validation
 
+Cross-platform physical-output acceptance and version/device evidence are tracked
+separately in [HDR_ACCEPTANCE.md](HDR_ACCEPTANCE.md) (ALL-28).
+
 From package-media: `flutter test`.
 From package-media/example:
 ```sh

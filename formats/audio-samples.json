@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "samples": [
+    {
+      "id": "truehd",
+      "path": "fixtures/audio/truehd.thd",
+      "sha256": "8a084dfcc9efbdd83c20a7f20cb2878a4eac931e4393d98416e2f42ced87fc02",
+      "codec": "truehd",
+      "channels": 1,
+      "source": "build_fixtures.py",
+      "license": "原创合成测试素材，可用于项目测试",
+      "qualification_blocker": "Mono synthetic tone cannot verify multichannel or object positioning"
+    },
+    {
+      "id": "dtshd",
+      "path": "public/ffmpeg-fate/master_audio_7.1_24bit.dts",
+      "sha256": "227f1008f9529b2bdf937ce856d2562d0128162ac930e2579ef4b8fd7474ee18",
+      "codec": "dts",
+      "channels": 8,
+      "source": "https://fate-suite.ffmpeg.org/dts/master_audio_7.1_24bit.dts",
+      "license": "Mixed upstream test vectors (download on demand; do not commit binaries)",
+      "qualification_blocker": "Upstream mixed license requires rights review; short vector lacks known audible channel/object reference"
+    },
+    {
+      "id": "atmos",
+      "path": "public/ffmpeg-fate/atmos.thd",
+      "sha256": "020c9b9e67f80de105663af191740f8b60f550107c9f765b632f4cd5efb1c6ab",
+      "codec": "truehd",
+      "channels": 8,
+      "source": "https://fate-suite.ffmpeg.org/truehd/atmos.thd",
+      "license": "Mixed upstream test vectors (download on demand; do not commit binaries)",
+      "qualification_blocker": "Upstream mixed license requires rights review; short vector lacks known audible channel/object reference"
+    },
+    {
+      "id": "dtsx",
+      "path": "public/ffmpeg-fate/dtsx_7.1.4_24bit.dts",
+      "sha256": "f3b5ac8a758fbf341805d00878a91507c4c663f9466a1bb56a5a3a93813da517",
+      "codec": "dts",
+      "channels": 8,
+      "source": "https://fate-suite.ffmpeg.org/dts/dtsx_7.1.4_24bit.dts",
+      "license": "Mixed upstream test vectors (download on demand; do not commit binaries)",
+      "qualification_blocker": "Upstream mixed license requires rights review; short vector lacks known audible channel/object reference"
+    }
+  ]
+}

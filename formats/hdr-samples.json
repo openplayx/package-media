@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "samples": [
+    {
+      "id": "hdr10",
+      "format": "HDR10",
+      "path": "fixtures/advanced/hdr10.mp4",
+      "sha256": "201c4eb9f363f07aea3022d0f7fdc4383bd2f54b7f1964a05fbc6ac651beed35",
+      "source": "test-materials/playback/tools (original synthetic fixture)",
+      "license": "原创合成测试素材，可用于项目测试",
+      "qualification_blocker": "3-second silent synthetic clip: requires representative audible long-play/performance companion evidence."
+    },
+    {
+      "id": "hdr10plus",
+      "format": "HDR10+",
+      "path": "fixtures/advanced/hdr10plus.mp4",
+      "sha256": "8d035e7e8079e0a4c7b7a1c749f6d7cc81bc2e0e701dff8c4060a6c3e64f9c7e",
+      "source": "test-materials/playback/tools/build_advanced.py (original synthetic fixture)",
+      "license": "原创合成测试素材，可用于项目测试",
+      "qualification_blocker": "Missing PQ/BT.2020 VUI: negative control only. Replace with a pinned correctly signalled original or bitstream-repaired copy and document derivation before acceptance. Silent 6-second clip cannot establish sustained performance."
+    },
+    {
+      "id": "dv-p5",
+      "format": "Dolby Vision P5",
+      "path": "external/ALL-325/Test Jellyfin 1080p DV P5.mp4",
+      "sha256": "c0dedeeef7d11c404955e126f9544318cdeb6eab62423528cfde9b567e8ca1a4",
+      "source": "https://tor1.mirror.jellyfin.org/test-videos/HDR/Dolby%20Vision/Test%20Jellyfin%201080p%20DV%20P5.mp4",
+      "license": "CC BY-SA 4.0; Gnattu / Jellyfin Test Videos",
+      "qualification_blocker": null
+    },
+    {
+      "id": "dv-p8.1",
+      "format": "Dolby Vision P8.1",
+      "path": "external/ALL-325/Test Jellyfin 1080p DV P8.1.mp4",
+      "sha256": "266cda3ffbf46bb73daaf38716ed7dfb2b49e689ca5eb18c585426c1a57957d4",
+      "source": "https://tor1.mirror.jellyfin.org/test-videos/HDR/Dolby%20Vision/Test%20Jellyfin%201080p%20DV%20P8.1.mp4",
+      "license": "CC BY-SA 4.0; Gnattu / Jellyfin Test Videos",
+      "qualification_blocker": null
+    },
+    {
+      "id": "dv-p8.4",
+      "format": "Dolby Vision P8.4",
+      "path": "external/ALL-325/Test Jellyfin 1080p DV P8.4.mp4",
+      "sha256": "eaf21cc55e31694758c9d5cf2ba9f7b448f8447655907380259d4e42a2ea7276",
+      "source": "https://tor1.mirror.jellyfin.org/test-videos/HDR/Dolby%20Vision/Test%20Jellyfin%201080p%20DV%20P8.4.mp4",
+      "license": "CC BY-SA 4.0; Gnattu / Jellyfin Test Videos",
+      "qualification_blocker": null
+    }
+  ]
+}

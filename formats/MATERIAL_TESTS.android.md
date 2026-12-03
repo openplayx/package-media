@@ -1,8 +1,8 @@
 # 素材测试总入口清单
 
-平台：android；完整基线 405 项。
+平台：android；完整基线 414 项。
 
-必须通过 395 项；允许失败 10 项；待验证 0 项。
+必须通过 395 项；允许失败 10 项；待验证 9 项。
 同一素材在不同引擎下是不同用例，基线不会跨引擎套用。
 
 `pass` 必须通过；`allow_failure` 允许准备或播放失败，仍逐项记录。
@@ -13,7 +13,7 @@
 
 | 测试组 | 准备入口 | 必须通过 | 允许失败 | 待验证 |
 |---|---|---:|---:|---:|
-| formats | `tool/prepare_samples.py` | 167 | 4 | 0 |
+| formats | `tool/prepare_samples.py` | 167 | 4 | 9 |
 | public | `tool/prepare_public_corpus.py` | 200 | 6 | 0 |
 | advanced | `tool/prepare_advanced.py` | 3 | 0 | 0 |
 | subtitles_playlists | `tool/prepare_backlog_coverage.py` | 10 | 0 | 0 |
@@ -428,3 +428,12 @@
 | public | auto | public-matroska-test-files-test7-mkv | pass |  |
 | public | auto | public-matroska-test-files-test8-mkv | pass |  |
 | public | auto | public-pixeltools-cea708_dtv-mpg | pass |  |
+| formats | auto | pack-all-274-aax | unverified | New original fixture; no android playback evidence yet |
+| formats | auto | pack-all-336-sid | unverified | New original fixture; no android playback evidence yet |
+| formats | auto | pack-all-342-dsm | unverified | New original fixture; no android playback evidence yet |
+| formats | auto | pack-all-343-dsp | unverified | New original fixture; no android playback evidence yet |
+| formats | auto | pack-all-354-uni | unverified | New original fixture; no android playback evidence yet |
+| formats | auto | pack-all-364-hps | unverified | New original fixture; no android playback evidence yet |
+| formats | auto | pack-all-356-ymf | unverified | New rare-audio implementation; no android playback evidence yet |
+| formats | auto | pack-all-368-nmf | unverified | New rare-audio implementation; no android playback evidence yet |
+| formats | auto | pack-all-274-aax-clear | unverified | New rare-audio implementation; no android playback evidence yet |

@@ -172,10 +172,13 @@ BD-J menus and decryption libraries are not bundled. Linux runtime and other
 platforms need their own verification. Sources/checksums are in
 `tool/mpv-deps.tsv`; license texts are in `LICENSES/`.
 
+Yamaha ADPCM (`.mmf`) seeking decodes from the beginning to preserve the
+predictor and step size. Starting a fresh decoder at a middle packet can
+reduce the tone level by about 23 dB (ALL-373), independently of prior AC3
+playback. Seeking therefore takes time proportional to the target position.
+
 ### Known issues
 
-- In one process, after an AC3 file, Yamaha ADPCM (`.mmf`) decodes about
-  23 dB quieter. Under investigation.
 - A few videos drop some pictures after many players in one process (much
   less than libVLC's ALL-371).
 - Public AC-4, MPEG-H 3D Audio, and IAMF samples require decoders/renderers not

@@ -172,7 +172,13 @@ def pack_samples(pack: pathlib.Path) -> list[dict]:
         ext = pathlib.Path(t["path"]).suffix.lstrip(".").lower()
         by_path[t["path"]] = {"id": f"pack-{t['issue'].lower()}-{ext}", "ext": ext, "linear": [t["issue"]],
                               "pack": t["path"], "sha256": t["sha256"], "note": t["format"],
-                              "pack_probe": t.get("probe")}
+                              "pack_probe": t.get("probe"), "expect": t.get("playback_expect", {})}
+        for variant in t.get('variants', []):
+            path = variant['path']
+            by_path[path] = {'id': f"pack-{t['issue'].lower()}-{ext}-{variant['id_suffix']}",
+                             'ext': ext, 'linear': [t['issue']], 'pack': path,
+                             'sha256': variant['sha256'], 'note': variant.get('notes', t['format']),
+                             'pack_probe': variant.get('probe'), 'expect': variant.get('playback_expect', {})}
     return list(by_path.values())
 
 
@@ -215,7 +221,9 @@ def from_pack_probe(data: dict) -> dict:
             "duration_ms": round(float(data["format"].get("duration") or 0) * 1000),
             "video_codec": video and video.get("codec_name", "unknown"), "pix_fmt": video and video.get("pix_fmt"),
             "width": video and video.get("width"), "height": video and video.get("height"), "sar": None,
-            "audio_codec": audio and audio.get("codec_name", "unknown"), "channels": None, "sample_rate": None}
+            "audio_codec": audio and audio.get("codec_name", "unknown"),
+            "channels": audio and audio.get("channels"),
+            "sample_rate": audio and int(audio.get("sample_rate", 0)) or None}
 
 
 def copy_pack(pack: pathlib.Path, media: pathlib.Path) -> pathlib.Path:
@@ -229,7 +237,7 @@ def copy_pack(pack: pathlib.Path, media: pathlib.Path) -> pathlib.Path:
         out.parent.mkdir(parents=True, exist_ok=True)
         if src.parent.name == "reference" and src.suffix in (".pls", ".asx", ".strm"):
             out.write_text(src.read_text().replace(PACK_URL, (dest / "fixtures").as_uri() + "/"))
-        elif not out.exists() or out.stat().st_size != src.stat().st_size:
+        elif not out.exists() or sha256(out) != sha256(src):
             shutil.copyfile(src, out)
     return dest
 
