@@ -87,11 +87,11 @@ adapter, `libmpv` / `package-ffmpeg`, `package-libvlc` / VLCKit, or `formats/`.
 brew install ffmpeg                            # sample generation and ffprobe
 tool/test_formats.sh --engine auto             # all samples through the router, macOS
 tool/test_formats.sh --engine mpv --only 'mp4-*,mp3'   # ids or globs (mpv / vlc / auto)
-tool/test_formats.sh --engine auto --pack --only 'pack-*'  # material pack samples (../materials/playback)
+tool/test_formats.sh --engine auto --pack --only 'pack-*'  # material pack samples (../test-materials/playback)
 ```
 
 `--pack` adds the local files of the format material pack in
-the shared `../materials/playback/` directory
+the shared `../test-materials/playback/` directory
 (ALL-370) as samples named `pack-<issue>-<ext>`, tagged with their Linear
 issues; expectations come from ffprobe and its 440 Hz tone. Its moving test
 pattern has no reference frame, so these samples get no snapshot comparison.

@@ -155,7 +155,7 @@
 
 ### 1. Windows x64 CI（进行中，`#25`）
 - **当前状态**：`package-media/windows-x64 #25` 正在 Jenkins `windows` 节点运行（已越过 `pacman`、`vlc/extras/tools` 与 `vlc ./bootstrap`，上次 `#24` 停在 `vlc contrib` 阶段；`#25` 会在失败时打印精确错误行）。
-- **注意**：当前 Jenkins `windows.ps1` 拉取 `origin/main` 并只跑 7 项冒烟测试；待 `#25` 跑通后，如需跑**完整 405 项** Windows 基线，需先提交推送 `package-media` 与 `package-libvlc` 本地改动，并在 Windows 侧同步 `materials/playback` 后运行 `tool/test_materials.sh --platform windows`。
+- **注意**：当前 Jenkins `windows.ps1` 拉取 `origin/main` 并只跑 7 项冒烟测试；待 `#25` 跑通后，如需跑**完整 405 项** Windows 基线，需先提交推送 `package-media` 与 `package-libvlc` 本地改动，并在 Windows 侧同步 `test-materials/playback` 后运行 `tool/test_materials.sh --platform windows`。
 
 ### 2. Android Pixel 9 真机复验（待设备空闲）
 - **阻塞原因**：另一会话的 `tool/test_subtitle_sync.py`（PID `75641`）正在占用 Pixel 9（`46191FDAQ00094`）及 `example-wandroid` 构建目录。

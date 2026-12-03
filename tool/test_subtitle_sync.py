@@ -41,7 +41,7 @@ from test_materials import (  # noqa: E402
 )
 
 DEFAULT_MANIFEST = ROOT / "formats/subtitle-sync-tests.json"
-DEFAULT_ASSETS = ROOT.parent / "materials/subtitle-sync"
+DEFAULT_ASSETS = ROOT.parent / "test-materials/subtitle-sync"
 
 # Curated smoke subset (~16 high-signal cases covering every critical risk)
 SMOKE_CASE_IDS = {

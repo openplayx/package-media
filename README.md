@@ -135,7 +135,7 @@ cannot decode a source (for example, FFmpeg 6.1 with AVI/Speex). This changes
 reference measurement only; playback still uses the selected media engine.
 
 `--pack` adds the local files of the format material pack in
-the shared `../materials/playback/` directory
+the shared `../test-materials/playback/` directory
 (ALL-370) as samples named `pack-<issue>-<ext>`, tagged with their Linear
 issues; expectations come from ffprobe and its 440 Hz tone. Its moving test
 pattern has no reference frame, so these samples get no snapshot comparison.
@@ -160,7 +160,7 @@ frequency against the reference tone. Reports are written to
 ### Advanced playback regression
 
 Generate the original HDR10+/BDMV/DVD and browser fixtures with
-`python3 ../materials/playback/build_advanced.py --tsmuxer /path/to/tsMuxeR --download-dv`,
+`python3 ../test-materials/playback/build_advanced.py --tsmuxer /path/to/tsMuxeR --download-dv`,
 then run `bash tool/test_advanced.sh`. `--only 'advanced-bluray,advanced-dvd'`
 selects disc tests. Reports and snapshots go to `build/formats/advanced-*`.
 Dolby Vision colour checks use the matching official Jellyfin SDR pattern,
@@ -185,7 +185,7 @@ platforms need their own verification. Sources/checksums are in
 
 `tool/web_playback_probe.mjs` checks native MP4, native HLS availability, and
 MSE/fMP4 playback, decoded frames, and seeking in Chrome. It reads shared
-fixtures from `../materials/playback/fixtures/` and requires Playwright and Chrome.
+fixtures from `../test-materials/playback/fixtures/` and requires Playwright and Chrome.
 Run from package-media:
 
 ```sh

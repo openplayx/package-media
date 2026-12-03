@@ -39,7 +39,7 @@ From package-media: `flutter test`.
 From package-media/example:
 ```sh
 flutter test integration_test/macos_hdr_playback_test.dart -d macos \
-  --dart-define=OPX_HDR_FIXTURES="$PWD/../../materials/playback/fixtures/advanced"
+  --dart-define=OPX_HDR_FIXTURES="$PWD/../../test-materials/playback/fixtures/advanced"
 ```
 The integration test uses shared HDR10 and HLG fixtures, checks
 source/output reporting, pause/seek, external subtitles and repeated native
@@ -50,7 +50,7 @@ VUI tags, despite carrying dynamic SEI; do not infer its format from its filenam
 A bitstream-only fixture repair (no re-encoding or dynamic SEI removal) is:
 
 ```sh
-ffmpeg -i ../materials/playback/fixtures/advanced/hdr10plus.mp4 -map 0 -c copy \
+ffmpeg -i ../test-materials/playback/fixtures/advanced/hdr10plus.mp4 -map 0 -c copy \
   -bsf:v hevc_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9 \
   /tmp/opx-production-hdr10plus.mp4
 ```

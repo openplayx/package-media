@@ -251,7 +251,7 @@ def prepare(suite: str, report: pathlib.Path, cache: pathlib.Path) -> dict[str, 
     out = folder / "samples.json"
     command = [sys.executable, "-X", "utf8", "-I", str(ROOT / "tool" / PREPARERS[suite]), "--out", str(out)]
     if suite == "formats":
-        command += ["--cache", str(cache), "--pack", str(ROOT.parent / "materials/playback")]
+        command += ["--cache", str(cache), "--pack", str(ROOT.parent / "test-materials/playback")]
     with (folder / "prepare.log").open("w") as log:
         subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                        check=True, timeout=1800)

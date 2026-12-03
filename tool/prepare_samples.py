@@ -9,7 +9,7 @@ container/codecs, not the extension) and written to a resolved list that the
 integration test (example/integration_test/formats_test.dart) reads.
 
 With --pack DIR, the local media of the shared material pack
-(materials/playback/, ALL-370) is added as samples "pack-<issue>-<ext>": expectations come
+(test-materials/playback/, ALL-370) is added as samples "pack-<issue>-<ext>": expectations come
 from ffprobe; the pack's synthetic audio is a 440 Hz tone and its moving test
 pattern has no reference frame. Subtitle-only files and external candidates
 are left out. External candidates (real files from public test suites such
@@ -250,7 +250,7 @@ def main() -> int:
     ap.add_argument("--cache", required=True, type=pathlib.Path)
     ap.add_argument("--out", required=True, type=pathlib.Path)
     ap.add_argument("--only", default="", help="comma-separated ids or glob patterns")
-    ap.add_argument("--pack", type=pathlib.Path, help="format material pack (materials/playback)")
+    ap.add_argument("--pack", type=pathlib.Path, help="format material pack (test-materials/playback)")
     a = ap.parse_args()
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):

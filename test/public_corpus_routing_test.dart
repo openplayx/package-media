@@ -5,13 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openplayx_media/openplayx_media.dart';
 
 void main() {
-  final corpusDir = Directory('../materials/playback/public');
+  final corpusDir = Directory('../test-materials/playback/public');
   final manifestFile = File('${corpusDir.path}/manifest.json');
 
   group('Public media corpus (ALL-370)', () {
     test('manifest exists and records source metadata, timestamps, and hashes', () {
       if (!manifestFile.existsSync()) {
-        markTestSkipped('materials/playback/public/manifest.json not present');
+        markTestSkipped('test-materials/playback/public/manifest.json not present');
         return;
       }
       final manifest =
@@ -58,7 +58,7 @@ void main() {
 
     test('EngineRouter resolves an engine and fallback for every corpus file', () {
       if (!manifestFile.existsSync()) {
-        markTestSkipped('materials/playback/public/manifest.json not present');
+        markTestSkipped('test-materials/playback/public/manifest.json not present');
         return;
       }
       const router = EngineRouter(available: {MediaEngine.mpv, MediaEngine.vlc});

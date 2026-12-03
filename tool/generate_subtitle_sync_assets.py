@@ -13,7 +13,7 @@ Every video uses a deterministic ground-truth timecode signal:
 Usage:
   python3 package-media/tool/generate_subtitle_sync_assets.py
   python3 package-media/tool/generate_subtitle_sync_assets.py --only 'v-mp4-*'
-  python3 package-media/tool/generate_subtitle_sync_assets.py --out materials/subtitle-sync --workers 6
+  python3 package-media/tool/generate_subtitle_sync_assets.py --out test-materials/subtitle-sync --workers 6
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ import math
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "formats" / "subtitle-sync-tests.json"
-DEFAULT_OUT = ROOT.parent / "materials" / "subtitle-sync"
+DEFAULT_OUT = ROOT.parent / "test-materials" / "subtitle-sync"
 
 
 def run_cmd(cmd: list[str], cwd: pathlib.Path | None = None, timeout: int = 300) -> subprocess.CompletedProcess:

@@ -7,7 +7,7 @@ build_advanced.py; download licensed DV samples into external/ALL-325.
 import argparse, fnmatch, hashlib, importlib.util, json, pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser()
-p.add_argument('--pack', type=pathlib.Path, default=ROOT.parent/'materials/playback')
+p.add_argument('--pack', type=pathlib.Path, default=ROOT.parent/'test-materials/playback')
 p.add_argument('--out', type=pathlib.Path, required=True)
 p.add_argument('--only', default='', help='comma separated sample id globs')
 a = p.parse_args()

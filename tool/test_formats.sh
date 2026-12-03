@@ -13,7 +13,7 @@
 #                          has its own copy of the host app (example-w<N>/, own build
 #                          directory) and its own device: macOS/Linux share the host,
 #                          simulators and emulators need one --device each.
-#        OPX_FORMAT_PACK   material pack for --pack (default ../materials/playback;
+#        OPX_FORMAT_PACK   material pack for --pack (default ../test-materials/playback;
 #                          its samples are "pack-<issue>-<ext>", e.g. --only 'pack-*')
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,7 +21,7 @@ only="" pack="" device="macos" engine="mpv" check_mode="${OPX_CHECK_MODE:-full}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --only) only="$2"; shift 2 ;;
-    --pack) pack="${OPX_FORMAT_PACK:-$root/../materials/playback}"; shift ;;
+    --pack) pack="${OPX_FORMAT_PACK:-$root/../test-materials/playback}"; shift ;;
     --device) device="$2"; shift 2 ;;
     --engine) engine="$2"; shift 2 ;;
     --check-mode) check_mode="$2"; shift 2 ;;

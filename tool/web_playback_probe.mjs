@@ -5,7 +5,7 @@ import {readFile,stat,mkdir,writeFile} from 'node:fs/promises';
 import {resolve,extname,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../materials/playback/fixtures');
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../test-materials/playback/fixtures');
 const report=resolve(process.argv[2] || '/tmp/opx-web-playback.json');
 const server=createServer(async(req,res)=>{
  try {
