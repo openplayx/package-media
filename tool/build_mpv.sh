@@ -119,13 +119,24 @@ case "$target" in
       -Dopensles=enabled -Daudiotrack=enabled -Diconv=disabled)
     ;;
   windows-x86_64)
-    # Native MinGW-w64 tools see Windows paths only: every path meson, gcc or
-    # pkgconf gets is converted, and pkgconf derives prefixes from the .pc
-    # location (package-ffmpeg's .pc files carry MSYS paths).
-    win() { cygpath -m "$1"; }
-    cc="$(win "$(command -v gcc)")"; cxx="$(win "$(command -v g++)")"
-    ar="$(win "$(command -v ar)")"; strip_tool="$(win "$(command -v strip)")"
-    pkgconf_bin="$(win "$(command -v pkgconf)")"
+    if [ "$(uname -s)" = Linux ]; then
+      win() { printf '%s' "$1"; }
+      cc=x86_64-w64-mingw32-gcc; cxx=x86_64-w64-mingw32-g++
+      ar=x86_64-w64-mingw32-ar; strip_tool=x86_64-w64-mingw32-strip
+      windres_bin=x86_64-w64-mingw32-windres
+      pkgconf_bin=pkg-config; objdump_bin=x86_64-w64-mingw32-objdump
+      mingw_cc=x86_64-w64-mingw32-gcc
+    else
+      # Native MinGW-w64 tools see Windows paths only: every path meson, gcc or
+      # pkgconf gets is converted, and pkgconf derives prefixes from the .pc
+      # location (package-ffmpeg's .pc files carry MSYS paths).
+      win() { cygpath -m "$1"; }
+      cc="$(win "$(command -v gcc)")"; cxx="$(win "$(command -v g++)")"
+      ar="$(win "$(command -v ar)")"; strip_tool="$(win "$(command -v strip)")"
+      windres_bin=""
+      pkgconf_bin="$(win "$(command -v pkgconf)")"; objdump_bin=objdump
+      mingw_cc=gcc
+    fi
     flags=""
     # One DLL without libgcc/libstdc++/winpthread DLLs (as package-ffmpeg's).
     # Not a global -static: it would take MSYS2's static FFmpeg archives for
@@ -134,7 +145,7 @@ case "$target" in
     # the first -L directory, found before MinGW's DLL import libraries.
     runtime="$work/mpv-build/$target/runtime"
     mkdir -p "$runtime"
-    for lib in winpthread stdc++; do cp "$(gcc -print-file-name=lib$lib.a)" "$runtime/"; done
+    for lib in winpthread stdc++; do cp "$("$mingw_cc" -print-file-name=lib$lib.a)" "$runtime/"; done
     cp "$runtime/libwinpthread.a" "$runtime/libpthread.a"
     link_flags="-L$(win "$runtime") -static-libgcc -static-libstdc++ -lstdc++"
     system=windows; cpu=x86_64; family=x86_64
@@ -171,13 +182,14 @@ quote() { local out='' w; for w in $1; do out="$out'$w', "; done; printf '[%s]' 
   echo "c = '$cc'"; echo "cpp = '$cxx'"; echo "objc = '$cc'"; echo "objcpp = '$cxx'"
   echo "ar = '$ar'"; echo "strip = '$strip_tool'"
   if [ "$system" = windows ]; then
+    [ -z "${windres_bin:-}" ] || echo "windres = '$windres_bin'"
     echo "pkg-config = ['$pkgconf_bin', '--define-prefix']"
   else
     echo "pkg-config = 'pkg-config'"
   fi
   # x86 assembly (libass, dav1d-style code) needs nasm named in the cross file.
   if command -v nasm >/dev/null; then
-    nasm_bin="$(command -v nasm)"; [ "$system" = windows ] && nasm_bin="$(cygpath -m "$nasm_bin")"
+    nasm_bin="$(command -v nasm)"; [ "$system" = windows ] && command -v cygpath >/dev/null 2>&1 && nasm_bin="$(cygpath -m "$nasm_bin")"
     echo "nasm = '$nasm_bin'"
   fi
   echo "[built-in options]"
@@ -194,7 +206,7 @@ prefer_static=--prefer-static
 [ "$system" = linux ] && prefer_static=''
 # Only the pinned dependencies and package-ffmpeg are visible, never the host's.
 # Paths for native tools: Windows form on Windows, unchanged elsewhere.
-tp() { if [ "$system" = windows ]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+tp() { if [ "$system" = windows ] && command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 if [ "$system" = windows ]; then
   # With --prefer-static, meson resolves -lavformat to a static archive in any
   # library directory and took MSYS2's static FFmpeg (C:/msys64/mingw64/lib)
@@ -214,7 +226,9 @@ for pc in "$ffmpeg"/lib/pkgconfig/*.pc; do
     -e "s#^includedir=.*#includedir=$(tp "$ffmpeg/include")#" "$pc" && rm -f "$pc.orig"
 done
 export PKG_CONFIG_LIBDIR="$deps/lib/pkgconfig:$ffmpeg/lib/pkgconfig"
-[ "$system" = windows ] && PKG_CONFIG_LIBDIR="$(tp "$deps/lib/pkgconfig");$(tp "$ffmpeg/lib/pkgconfig")"
+if [ "$system" = windows ] && command -v cygpath >/dev/null 2>&1; then
+  PKG_CONFIG_LIBDIR="$(tp "$deps/lib/pkgconfig");$(tp "$ffmpeg/lib/pkgconfig")"
+fi
 if [ "$system" = linux ]; then
   # Desktop system libraries (Fontconfig, EGL, PulseAudio, ALSA) are linked
   # dynamically from the distribution.
@@ -345,7 +359,7 @@ if [[ "$target" = windows-* ]]; then
   # libmpv-2.dll may import only Windows' own DLLs and package-ffmpeg's: a DLL
   # from MSYS2 (zlib1, libiconv, libwinpthread, ...) is not shipped with the
   # app, and loading libmpv then fails as "cannot find libmpv-2.dll".
-  imports="$(objdump -p "$prefix/bin/libmpv-2.dll" | sed -n 's/^[[:space:]]*DLL Name: //p' | sort -u)"
+  imports="$("${objdump_bin:-objdump}" -p "$prefix/bin/libmpv-2.dll" | sed -n 's/^[[:space:]]*DLL Name: //p' | sort -u)"
   echo "libmpv-2.dll imports: $(echo $imports)"
   foreign="$(printf '%s\n' "$imports" | grep -viE '^(av(codec|filter|format|util)|sw(resample|scale))-[0-9]+\.dll$' |
     grep -viE '^(kernel32|user32|gdi32|advapi32|shell32|ole32|oleaut32|ws2_32|bcrypt|crypt32|secur32|ntdll|shlwapi|imm32|winmm|avrt|dwmapi|uxtheme|version|pathcch|shcore|uuid|dxgi|d3d9|d3d11|dxva2|mfplat|propsys|dwrite|usp10|opengl32|comctl32|comdlg32|setupapi|powrprof|userenv|msvcrt|ucrtbase)\.dll$' |
