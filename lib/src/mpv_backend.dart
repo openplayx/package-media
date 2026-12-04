@@ -724,7 +724,7 @@ class MpvBackend extends PlayerBackend {
       if (_id(t.id) != null)
         PlayerAudioTrack(
           id: _id(t.id)!,
-          name: t.title ?? t.codec ?? 'Track ${t.id}',
+          name: t.title ?? '',
           language: t.language,
         ),
   ];
@@ -754,7 +754,7 @@ class MpvBackend extends PlayerBackend {
         if (_id(t.id) case final id?)
           PlayerSubtitleTrack(
             id: id,
-            name: t.title ?? t.codec ?? 'Track ${t.id}',
+            name: t.title ?? '',
             language: t.language,
             isDefault: flags[id]?['default'] as bool? ?? t.isDefault,
             isForced: flags[id]?['forced'] as bool?,
