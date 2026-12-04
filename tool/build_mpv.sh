@@ -124,6 +124,7 @@ case "$target" in
       cc=x86_64-w64-mingw32-gcc; cxx=x86_64-w64-mingw32-g++
       ar=x86_64-w64-mingw32-ar; strip_tool=x86_64-w64-mingw32-strip
       windres_bin=x86_64-w64-mingw32-windres
+      dlltool_bin=x86_64-w64-mingw32-dlltool
       pkgconf_bin=pkg-config; objdump_bin=x86_64-w64-mingw32-objdump
       mingw_cc=x86_64-w64-mingw32-gcc
     else
@@ -183,6 +184,7 @@ quote() { local out='' w; for w in $1; do out="$out'$w', "; done; printf '[%s]' 
   echo "ar = '$ar'"; echo "strip = '$strip_tool'"
   if [ "$system" = windows ]; then
     [ -z "${windres_bin:-}" ] || echo "windres = '$windres_bin'"
+    [ -z "${dlltool_bin:-}" ] || echo "dlltool = '$dlltool_bin'"
     echo "pkg-config = ['$pkgconf_bin', '--define-prefix']"
   else
     echo "pkg-config = 'pkg-config'"
