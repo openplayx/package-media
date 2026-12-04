@@ -325,11 +325,18 @@ if [ "$system" = windows ]; then
   # Dependencies ask for -lgcc_s (x265, also in FFmpeg's Libs.private); with --prefer-static meson
   # resolves it to MinGW's libgcc_s.a, the import library of
   # libgcc_s_seh-1.dll (not shipped). libgcc is linked statically anyway.
-  for pc in "$deps"/lib/pkgconfig/*.pc "$ffmpeg"/lib/pkgconfig/*.pc; do
+  for pc in "$deps"/lib/pkgconfig/*.pc; do
     if grep -q -- '-lgcc_s' "$pc"; then
       echo "dropping -lgcc_s from $(basename "$pc")"
       sed -i 's/[[:space:]]*-lgcc_s\b//g' "$pc"
     fi
+  done
+  # libmpv links package-ffmpeg's shared DLLs (via lib*.dll.a), not static FFmpeg:
+  # drop Libs.private/Requires.private so --prefer-static does not pull static codec
+  # dependencies (such as -lz or -lgcc_s) into libmpv-2.dll.
+  for pc in "$ffmpeg"/lib/pkgconfig/*.pc; do
+    [ -e "$pc" ] || continue
+    sed -i -e '/^Libs\.private:/d' -e '/^Requires\.private:/d' "$pc"
   done
 fi
 # libmpv itself: shared, embedding its static dependencies. Features for the
