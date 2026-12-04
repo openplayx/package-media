@@ -273,7 +273,11 @@ case "$family" in x86_64|aarch64) ;; *) asm=disabled ;; esac
 meson_build freetype "$(fetch freetype)" -Dharfbuzz=disabled -Dpng=disabled -Dbzip2=disabled \
   -Dbrotli=disabled -Dzlib=internal -Dtests=disabled
 meson_build fribidi "$(fetch fribidi)" -Ddocs=false -Dbin=false -Dtests=false
-meson_build harfbuzz "$(fetch harfbuzz)" -Dfreetype=enabled -Dglib=disabled -Dgobject=disabled \
+hb_src="$(fetch harfbuzz)"
+# Release tarballs ship pre-generated Ragel headers; skip regenerating them so
+# ARM64 host ragel does not emit unsigned-char tables rejected by x86_64 g++.
+sed -i.orig "s/find_program('ragel', version: '6.10', required: false)/disabler()/" "$hb_src/src/meson.build" && rm -f "$hb_src/src/meson.build.orig"
+meson_build harfbuzz "$hb_src" -Dfreetype=enabled -Dglib=disabled -Dgobject=disabled \
   -Dcairo=disabled -Dicu=disabled -Dchafa=disabled -Dtests=disabled -Ddocs=disabled \
   -Dutilities=disabled -Dintrospection=disabled
 meson_build libass "$(fetch libass)" "${libass_options[@]}" \
