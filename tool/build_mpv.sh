@@ -244,7 +244,23 @@ fetch() { # name → extracted source directory
   read -r _ checksum url < <(awk -v n="$name" '$1 == n' "$root/tool/mpv-deps.tsv")
   archive="$work/downloads/$checksum.tar"
   if [ ! -f "$archive" ]; then
-    curl -fL --retry 3 "$url" -o "$archive.part"
+    local downloaded=0
+    if [ -n "${OPX_SOURCE_MIRROR:-}" ]; then
+      if curl -fsSL --retry 3 "${OPX_SOURCE_MIRROR%/}/sha256/$checksum/$name.tar" -o "$archive.part"; then
+        downloaded=1
+      elif [ "${OPX_SOURCE_MIRROR_ONLY:-0}" = 1 ]; then
+        rm -f "$archive.part"
+        echo "Source mirror miss (OPX_SOURCE_MIRROR_ONLY=1): $name ($checksum)" >&2
+        exit 1
+      fi
+    fi
+    if [ "$downloaded" -eq 0 ]; then
+      if [ "${OPX_SOURCE_MIRROR_ONLY:-0}" = 1 ]; then
+        echo "OPX_SOURCE_MIRROR is required when OPX_SOURCE_MIRROR_ONLY=1" >&2
+        exit 1
+      fi
+      curl -fL --retry 3 "$url" -o "$archive.part"
+    fi
     mv "$archive.part" "$archive"
   fi
   local actual; actual="$(shasum -a 256 "$archive" 2>/dev/null || sha256sum "$archive")"
