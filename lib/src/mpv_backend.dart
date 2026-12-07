@@ -19,6 +19,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'tvos.dart';
 import 'experimental/macos_hdr_surface.dart';
+import 'pgs_mks.dart';
 import 'ttml_subtitle.dart';
 import 'gc_audio.dart';
 import 'nmf_audio.dart';
@@ -858,6 +859,9 @@ class MpvBackend extends PlayerBackend {
     final dot = path.lastIndexOf('.');
     if (dot < 0) return uri;
     final ext = path.substring(dot + 1).toLowerCase();
+    if (ext == 'sup') {
+      return _normalizeExternalPgsSup(path, uri);
+    }
     if (!_textSubtitleExts.contains(ext)) return uri;
     final isTtml = ext == 'ttml' || ext == 'dfxp';
     try {
@@ -928,6 +932,26 @@ class MpvBackend extends PlayerBackend {
       final tmpDir = await Directory.systemTemp.createTemp('opx-sub-utf8-');
       final out = File('${tmpDir.path}/normalized.${isTtml ? 'vtt' : ext}');
       await out.writeAsBytes(utf8.encode(decoded), flush: true);
+      _tempSubtitles.add(out);
+      return out.uri;
+    } catch (_) {
+      return uri;
+    }
+  }
+
+  /// Coalesces raw Blu-ray PGS (`.sup`) segments into one Matroska block per
+  /// display set so libmpv backward seeks do not land on trailing `END` packets.
+  Future<Uri> _normalizeExternalPgsSup(String path, Uri uri) async {
+    try {
+      final src = File(path);
+      if (!await src.exists()) return uri;
+      final length = await src.length();
+      if (length == 0 || length > 64 * 1024 * 1024) return uri;
+      final mks = pgsSupToMks(await src.readAsBytes());
+      if (mks == null) return uri;
+      final tmpDir = await Directory.systemTemp.createTemp('opx-sub-pgs-');
+      final out = File('${tmpDir.path}/normalized.mks');
+      await out.writeAsBytes(mks, flush: true);
       _tempSubtitles.add(out);
       return out.uri;
     } catch (_) {

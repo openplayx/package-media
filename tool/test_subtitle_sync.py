@@ -87,10 +87,18 @@ def rebase_index_paths(index: dict, assets_dir: pathlib.Path) -> dict:
                 new_entries[key] = rec
                 continue
             raw_path = str(rec["path"])
-            if not pathlib.Path(raw_path).exists() and out_prefix:
+            if not pathlib.Path(raw_path).exists():
                 norm_raw = raw_path.replace("\\", "/")
-                if norm_raw.startswith(out_prefix + "/"):
+                rel = None
+                if out_prefix and norm_raw.startswith(out_prefix + "/"):
                     rel = norm_raw[len(out_prefix) + 1:]
+                else:
+                    for marker in ("/subtitles/", "/videos/", "/embedded/"):
+                        idx = norm_raw.rfind(marker)
+                        if idx != -1:
+                            rel = norm_raw[idx + 1:]
+                            break
+                if rel:
                     rec = dict(rec)
                     rec["path"] = str(assets_dir / pathlib.Path(rel))
             new_entries[key] = rec
