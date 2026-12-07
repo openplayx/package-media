@@ -29,7 +29,10 @@ for tool in meson ninja pkg-config python3; do
   command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 1; }
 done
 
-fingerprint="$( { echo "$target"; cat "$0" "$root/tool/mpv-deps.tsv" "$root"/tool/patches/mpv-*.patch "$root"/tool/native/*.h; cat "$ffmpeg/BUILD_FINGERPRINT" 2>/dev/null || true; } |
+MPV_GIT_URL="${OPX_MPV_GIT_URL:-https://github.com/openplayx/mirror-mpv.git}"
+MPV_REVISION=75f4c92d45ba9681ffa19e7cf01bee2f8d6e98ea
+
+fingerprint="$( { echo "$target"; echo "$MPV_REVISION"; cat "$0" "$root/tool/mpv-deps.tsv"; cat "$ffmpeg/BUILD_FINGERPRINT" 2>/dev/null || true; } |
   { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d ' ' -f 1)"
 # Windows: libmpv staged inside libs/media_kit_libs_windows_video (its CMake
 # looks there; see below).
@@ -361,11 +364,19 @@ fi
 mpv_build="$work/mpv-build/$target/mpv"
 rm -rf "$mpv_build" "$prefix"
 echo "Building mpv for $target (log: $mpv_build.log)"
-mpv_src="$(fetch mpv)"
-for patch in "$root"/tool/patches/mpv-*.patch; do
-  patch -d "$mpv_src" -p1 --quiet < "$patch"
-done
-cp "$root/tool/native/opx_ts_timeline.h" "$mpv_src/demux/"
+mpv_src="$work/mpv-src/$target/mpv"
+if [ ! -d "$mpv_src/.git" ]; then
+  rm -rf "$mpv_src"
+  git init -q "$mpv_src"
+  git -C "$mpv_src" remote add origin "$MPV_GIT_URL"
+else
+  git -C "$mpv_src" remote set-url origin "$MPV_GIT_URL"
+fi
+if ! git -C "$mpv_src" cat-file -e "$MPV_REVISION^{commit}" 2>/dev/null; then
+  git -C "$mpv_src" fetch -q --depth 1 origin "$MPV_REVISION"
+fi
+git -C "$mpv_src" checkout -q --force --detach "$MPV_REVISION"
+git -C "$mpv_src" clean -fdx -q
 if ! { meson setup "$(tp "$mpv_build")" "$(tp "$mpv_src")" --cross-file "$(tp "$cross")" --prefix="$(tp "$prefix")" --libdir=lib \
     --buildtype=release --default-library=shared ${prefer_static} \
     -Dlibmpv=true -Dcplayer=false -Dtests=false -Dfuzzers=false \

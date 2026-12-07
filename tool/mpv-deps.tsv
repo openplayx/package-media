@@ -1,5 +1,6 @@
 # name sha256 source URL — pinned inputs of libmpv (tool/build_mpv.sh), in build
-# order. FFmpeg is not here: libmpv links package-ffmpeg's shared FFmpeg.
+# order. FFmpeg comes from package-ffmpeg; mpv itself is checked out from the
+# private OpenPlayX Git fork (openplayx/mirror-mpv, branch opx-main).
 freetype 93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5 https://downloads.sourceforge.net/project/freetype/freetype2/2.15.0/freetype-2.15.0.tar.xz
 fribidi 1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz
 harfbuzz e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz
@@ -13,4 +14,3 @@ libplacebo 3bf5d72786682c194387c33d563872f6bfe202a9816f9dde6535a31a9b2e0d74 http
 libdvdread a0d47876548bec806774bbf8dbf20bb19ba139464383156b32eb8e59915b90a9 https://download.videolan.org/pub/videolan/libdvdread/7.1.1/libdvdread-7.1.1.tar.xz
 libdvdnav a2a18f5ad36d133c74bf9106b6445806fa253b09141a46392550394b647b221e https://download.videolan.org/pub/videolan/libdvdnav/7.0.0/libdvdnav-7.0.0.tar.xz
 libbluray f676408e91a5d321abf8b8d4dfdae36205c297dab5c54c3ec519639025f474a2 https://download.videolan.org/pub/videolan/libbluray/1.5.0/libbluray-1.5.0.tar.xz
-mpv 32ef48d9a8e3ef22ef0d3c49876efb813310bcd23e2e8aa5dc1b37b619f9f5f6 https://codeload.github.com/mpv-player/mpv/tar.gz/09cf7a11f27d9caed31b3e8a6c9ddc45ed788c95
