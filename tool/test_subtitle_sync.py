@@ -70,6 +70,34 @@ SMOKE_CASE_IDS = {
 }
 
 
+def rebase_index_paths(index: dict, assets_dir: pathlib.Path) -> dict:
+    """Rebase recorded asset paths when assets_dir moved from index['out_dir']."""
+    assets_dir = assets_dir.resolve()
+    raw_out_dir = index.get("out_dir")
+    out_prefix = str(raw_out_dir).rstrip("/\\").replace("\\", "/") if raw_out_dir else ""
+    rebased = dict(index)
+    rebased["out_dir"] = str(assets_dir)
+    for section in ("subtitles", "videos", "embedded"):
+        entries = index.get(section)
+        if not isinstance(entries, dict):
+            continue
+        new_entries = {}
+        for key, rec in entries.items():
+            if not isinstance(rec, dict) or not rec.get("path"):
+                new_entries[key] = rec
+                continue
+            raw_path = str(rec["path"])
+            if not pathlib.Path(raw_path).exists() and out_prefix:
+                norm_raw = raw_path.replace("\\", "/")
+                if norm_raw.startswith(out_prefix + "/"):
+                    rel = norm_raw[len(out_prefix) + 1:]
+                    rec = dict(rec)
+                    rec["path"] = str(assets_dir / pathlib.Path(rel))
+            new_entries[key] = rec
+        rebased[section] = new_entries
+    return rebased
+
+
 def resolve_subtitle_path(sub_id: str | None, dur: int, index: dict) -> str | None:
     if not sub_id:
         return None
@@ -324,7 +352,7 @@ def main() -> int:
     if not index_path.is_file():
         print(f"Missing {index_path}. Run tool/generate_subtitle_sync_assets.py first.", file=sys.stderr)
         return 2
-    index = json.loads(index_path.read_text(encoding="utf-8"))
+    index = rebase_index_paths(json.loads(index_path.read_text(encoding="utf-8")), args.assets)
 
     selected = select_cases(doc, args)
     if not selected:

@@ -2059,7 +2059,10 @@ class NativePlayer extends PlatformPlayer {
         final value = prop.ref.data.cast<Int32>().value !=
             0; // MPV_FORMAT_FLAG is a C int
         if (value) {
-          if (isPlayingStateChangeAllowed) {
+          // With --keep-open=yes, mpv may emit pause=yes immediately before
+          // eof-reached=yes, which clears isPlayingStateChangeAllowed above.
+          // Accept EOF for any actively open media (_acceptPauseEvents).
+          if (isPlayingStateChangeAllowed || _acceptPauseEvents) {
             state = state.copyWith(
               playing: false,
               completed: true,
