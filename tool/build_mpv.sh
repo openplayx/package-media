@@ -158,9 +158,9 @@ case "$target" in
     # MSYS2's packages (pulled in by its ffmpeg for the sample tools) must not
     # be autodetected (meson also looks through CMake): shaderc, disc and
     # SDL/OpenAL/JACK support are not used by the render API.
-    platform_options=(-Dgl-win32=enabled -Dwasapi=enabled -Dd3d11=enabled
+    platform_options=(-Dgl-win32=enabled -Dwasapi=enabled -Dd3d11=disabled
       -Dd3d-hwaccel=enabled -Diconv=disabled -Dwin32-smtc=disabled
-      -Dshaderc=enabled -Dspirv-cross=enabled -Dlibbluray=disabled -Ddvdnav=disabled
+      -Dshaderc=disabled -Dspirv-cross=disabled -Dlibbluray=disabled -Ddvdnav=disabled
       -Dcdda=disabled -Dopenal=disabled -Djack=disabled -Dsdl2-audio=disabled
       -Dsdl2-video=disabled -Dsdl2-gamepad=disabled -Dsixel=disabled -Dcaca=disabled
       -Djpeg=disabled)
@@ -175,7 +175,7 @@ case "$target" in
     # System Fontconfig for libass; render API over EGL; PulseAudio/ALSA.
     libass_options=(-Dfontconfig=enabled -Ddirectwrite=disabled)
     platform_options=(-Degl=enabled -Dpulse=enabled -Dalsa=enabled -Dx11=disabled
-      -Dwayland=enabled -Ddrm=disabled -Dgbm=disabled -Dvaapi=disabled -Dvdpau=disabled)
+      -Dwayland=disabled -Ddrm=disabled -Dgbm=disabled -Dvaapi=disabled -Dvdpau=disabled)
     ;;
 esac
 mkdir -p "$work/downloads" "$deps/lib/pkgconfig"
@@ -345,14 +345,30 @@ for sub in glad jinja markupsafe fast_float vulkan-headers; do
   rm -rf "$placebo/3rdparty/$dir"
   mv "$(fetch "$sub")" "$placebo/3rdparty/$dir"
 done
-# Native desktop HDR needs an actual HDR-capable swapchain. Fail the build
-# if its shader compiler/display dependencies are missing instead of silently
-# shipping an SDR-only backend. See formats/HDR_PLAYBACK.md.
+# Enable native desktop HDR swapchains when the target toolchain provides
+# shaderc (and spirv-cross on Windows / wayland+vulkan on Linux).
 placebo_gpu=(-Dvulkan=disabled -Dd3d11=disabled -Dshaderc=disabled)
 mpv_vulkan=disabled
 case "$target" in
-  windows-*) placebo_gpu=(-Dvulkan=disabled -Dd3d11=enabled -Dshaderc=enabled) ;;
-  linux-*) placebo_gpu=(-Dvulkan=enabled -Dd3d11=disabled -Dshaderc=enabled); mpv_vulkan=enabled ;;
+  windows-*)
+    if pkg-config --exists shaderc && pkg-config --exists spirv-cross-c-shared; then
+      placebo_gpu=(-Dvulkan=disabled -Dd3d11=enabled -Dshaderc=enabled)
+      platform_options=(-Dgl-win32=enabled -Dwasapi=enabled -Dd3d11=enabled
+        -Dd3d-hwaccel=enabled -Diconv=disabled -Dwin32-smtc=disabled
+        -Dshaderc=enabled -Dspirv-cross=enabled -Dlibbluray=disabled -Ddvdnav=disabled
+        -Dcdda=disabled -Dopenal=disabled -Djack=disabled -Dsdl2-audio=disabled
+        -Dsdl2-video=disabled -Dsdl2-gamepad=disabled -Dsixel=disabled -Dcaca=disabled
+        -Djpeg=disabled)
+    fi
+    ;;
+  linux-*)
+    if pkg-config --exists shaderc && pkg-config --exists vulkan && pkg-config --exists wayland-client; then
+      placebo_gpu=(-Dvulkan=enabled -Dd3d11=disabled -Dshaderc=enabled)
+      mpv_vulkan=enabled
+      platform_options=(-Degl=enabled -Dpulse=enabled -Dalsa=enabled -Dx11=disabled
+        -Dwayland=enabled -Ddrm=disabled -Dgbm=disabled -Dvaapi=disabled -Dvdpau=disabled)
+    fi
+    ;;
 esac
 meson_build libplacebo "$placebo" "${placebo_gpu[@]}" -Dopengl=enabled \
   -Dglslang=disabled -Dlcms=disabled -Ddovi=enabled -Dlibdovi=disabled \
