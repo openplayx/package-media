@@ -30,7 +30,8 @@ replaced by `libs/media_kit_libs_<platform>_video`.
 
 media_kit and media_kit_video are forked in `forks/` (MIT, see
 `forks/*/OPENPLAYX.md`): Apple TV support (Dart checks and a `tvos/` video
-plugin ported from iOS), iOS 15+ AVKit Picture-in-Picture output, macOS
+plugin ported from iOS), iOS 15+ AVKit Picture-in-Picture output with native
+forward/backward skip controls for seekable video, macOS
 `MPV_RENDER_PARAM_ADVANCED_CONTROL` texture updates, and dropping
 `wakelock_plus` (no Apple TV implementation; the app keeps the screen on
 during playback).

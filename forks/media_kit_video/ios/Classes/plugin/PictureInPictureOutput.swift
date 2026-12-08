@@ -94,6 +94,15 @@ final class PictureInPictureOutput: NSObject,
     return value
   }
 
+  private var canSeek: Bool {
+    guard let mpv = mpv else { return false }
+    var seekable: Int32 = 0
+    guard mpv_get_property(mpv, "seekable", MPV_FORMAT_FLAG, &seekable) >= 0 else {
+      return false
+    }
+    return PictureInPictureSeek.isSupported(duration: number("duration"), seekable: seekable != 0)
+  }
+
   private func enter(_ arguments: Any?, result: @escaping FlutterResult) {
     guard pending == nil, controller == nil else {
       result(FlutterError(code: "pip_busy", message: "Picture in picture is already active", details: nil)); return
@@ -123,7 +132,7 @@ final class PictureInPictureOutput: NSObject,
       sampleBufferDisplayLayer: layer, playbackDelegate: self)
     let controller = AVPictureInPictureController(contentSource: source)
     controller.delegate = self
-    controller.requiresLinearPlayback = true
+    controller.requiresLinearPlayback = !canSeek
     self.controller = controller
     framesOut = 0
     output.setPictureInPictureFrames { [weak self] buffer in self?.display(buffer) }
@@ -172,6 +181,7 @@ final class PictureInPictureOutput: NSObject,
     CMTimebaseSetTime(timebase, time: CMTime(seconds: number("time-pos"), preferredTimescale: 600))
     CMTimebaseSetRate(timebase, rate: pictureInPictureControllerIsPlaybackPaused(controller)
       ? 0 : max(0.01, number("speed")))
+    controller.requiresLinearPlayback = !canSeek
     controller.invalidatePlaybackState()
   }
 
@@ -312,8 +322,17 @@ final class PictureInPictureOutput: NSObject,
 
   func pictureInPictureController(_ controller: AVPictureInPictureController,
       skipByInterval skipInterval: CMTime, completion completionHandler: @escaping () -> Void) {
-    // Linear playback omits seek controls. Always complete even at teardown.
-    completionHandler()
+    // Complete on every path, including teardown, live streams and errors.
+    defer { completionHandler() }
+    guard let mpv = mpv,
+          let target = PictureInPictureSeek.target(
+            position: number("time-pos"), duration: number("duration"),
+            interval: skipInterval.seconds, seekable: canSeek) else { return }
+    // Use the existing decoder and preserve its pause/play state. Exact seeks
+    // avoid landing at an earlier keyframe for short backwards skips.
+    guard mpv_command_string(mpv, "seek \(target) absolute+exact") >= 0 else { return }
+    layer.flush()
+    syncTime()
   }
 
   deinit {

@@ -23,7 +23,7 @@ OpenPlayX App ─ openplayx_media ─ RoutedPlayerBackend（EngineRouter）
 | Linux（x86_64、arm64） | `tool/build_mpv.sh linux-<架构>`（CMake 调用） | `libs/media_kit_libs_linux` | Xvfb 下的 integration_test（`tool/linux/run.sh`） |
 | Windows（x86_64） | `tool/build_mpv.sh windows-x86_64`（MSYS2、MinGW-w64；CI 在 `flutter build` 前编译） | `libs/media_kit_libs_windows_video`（没有 libmpv 时为空实现） | integration_test（Windows CI 上的关键样本） |
 
-media_kit 和 media_kit_video 在 `forks/` 下各有一份副本（MIT，见 `forks/*/OPENPLAYX.md`）：增加 Apple TV 支持（Dart 层判断，以及从 iOS 移植的 `tvos/` 视频插件）、iOS 15+ AVKit 画中画输出、macOS `MPV_RENDER_PARAM_ADVANCED_CONTROL` 纹理更新，并去掉没有 Apple TV 实现的 `wakelock_plus`（播放时保持屏幕常亮由 App 负责）。
+media_kit 和 media_kit_video 在 `forks/` 下各有一份副本（MIT，见 `forks/*/OPENPLAYX.md`）：增加 Apple TV 支持（Dart 层判断，以及从 iOS 移植的 `tvos/` 视频插件）、iOS 15+ AVKit 画中画输出（可跳转视频支持原生快退／快进按钮）、macOS `MPV_RENDER_PARAM_ADVANCED_CONTROL` 纹理更新，并去掉没有 Apple TV 实现的 `wakelock_plus`（播放时保持屏幕常亮由 App 负责）。
 
 ## 引擎路由
 
