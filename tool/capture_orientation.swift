@@ -10,7 +10,11 @@ if CommandLine.arguments.count == 2 && CommandLine.arguments[1] == "--check-perm
   exit(0)
 }
 
-let processID = Int(CommandLine.arguments[1])!
+guard CommandLine.arguments.count >= 3,
+      let processID = Int(CommandLine.arguments[1]) else {
+  fputs("Usage: capture_orientation.swift <pid> <destination>\n", stderr)
+  exit(1)
+}
 let destination = CommandLine.arguments[2]
 let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
 let candidates = windows.filter {

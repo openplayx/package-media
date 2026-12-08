@@ -28,20 +28,27 @@ struct AppleHdrOrientationTest {
       pixelFormat: .rgba16Float, width: 2, height: 2, mipmapped: false)
     descriptor.storageMode = .shared
     descriptor.usage = [.shaderRead, .renderTarget]
-    let input = device.makeTexture(descriptor: descriptor)!
-    let output = device.makeTexture(descriptor: descriptor)!
+    guard let input = device.makeTexture(descriptor: descriptor),
+          let output = device.makeTexture(descriptor: descriptor) else {
+      fatalError("Failed to create Metal textures")
+    }
     // Upper-left red, upper-right green, lower-left blue, lower-right yellow.
     let expected: [Float16] = [1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1]
     expected.withUnsafeBytes { bytes in
+      guard let baseAddress = bytes.baseAddress else {
+        fatalError("Empty input pixel buffer")
+      }
       input.replace(region: MTLRegionMake2D(0, 0, 2, 2), mipmapLevel: 0,
-        withBytes: bytes.baseAddress!, bytesPerRow: 16)
+        withBytes: baseAddress, bytesPerRow: 16)
     }
     let pass = MTLRenderPassDescriptor()
     pass.colorAttachments[0].texture = output
     pass.colorAttachments[0].loadAction = .clear
     pass.colorAttachments[0].storeAction = .store
-    let command = queue.makeCommandBuffer()!
-    let encoder = command.makeRenderCommandEncoder(descriptor: pass)!
+    guard let command = queue.makeCommandBuffer(),
+          let encoder = command.makeRenderCommandEncoder(descriptor: pass) else {
+      fatalError("Failed to create Metal command encoder")
+    }
     encoder.setRenderPipelineState(pipeline)
     encoder.setFragmentTexture(input, index: 0)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -51,7 +58,10 @@ struct AppleHdrOrientationTest {
     if let error = command.error { throw error }
     var actual = [Float16](repeating: 0, count: 16)
     actual.withUnsafeMutableBytes { bytes in
-      output.getBytes(bytes.baseAddress!, bytesPerRow: 16,
+      guard let baseAddress = bytes.baseAddress else {
+        fatalError("Empty output pixel buffer")
+      }
+      output.getBytes(baseAddress, bytesPerRow: 16,
         from: MTLRegionMake2D(0, 0, 2, 2), mipmapLevel: 0)
     }
     let pixels = stride(from: 0, to: 16, by: 4).map { Array(actual[$0..<$0 + 3]) }
