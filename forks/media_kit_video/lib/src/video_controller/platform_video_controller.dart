@@ -48,17 +48,18 @@ abstract class PlatformVideoController {
           hitTestBehavior: PlatformViewHitTestBehavior.transparent,
           gestureRecognizers: const {},
         ),
-        onCreatePlatformView: (params) =>
-            PlatformViewsService.initExpensiveAndroidView(
-          id: params.id,
-          viewType: type,
-          layoutDirection: TextDirection.ltr,
-          creationParams: {'handle': nativeSurfaceHandle.toString()},
-          creationParamsCodec: const StandardMessageCodec(),
-          onFocus: () => params.onFocusChanged(true),
-        )
-              ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
-              ..create(),
+        onCreatePlatformView: (params) {
+          final controller = PlatformViewsService.initExpensiveAndroidView(
+            id: params.id,
+            viewType: type,
+            layoutDirection: TextDirection.ltr,
+            creationParams: {'handle': nativeSurfaceHandle.toString()},
+            creationParamsCodec: const StandardMessageCodec(),
+            onFocus: () => params.onFocusChanged(true),
+          )..addOnPlatformViewCreatedListener(params.onPlatformViewCreated);
+          unawaited(controller.create());
+          return controller;
+        },
       );
     }
     return Texture(textureId: textureId, filterQuality: filterQuality);

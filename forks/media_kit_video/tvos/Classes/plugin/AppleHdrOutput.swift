@@ -23,14 +23,16 @@ final class AppleHdrView: UIView, FlutterPlatformView {
   private var matched = false
   private weak var displayWindow: UIWindow?
   private var previousCriteria: AVDisplayCriteria?
-  var displayLayer: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
+  var displayLayer: AVSampleBufferDisplayLayer? { layer as? AVSampleBufferDisplayLayer }
 
   init?(hdr: Bool) {
-    guard let device = MTLCreateSystemDefaultDevice() else { return nil }
+    guard let device = MTLCreateSystemDefaultDevice(),
+          let workingColorSpace = CGColorSpace(name: CGColorSpace.extendedLinearITUR_2020) else { return nil }
     self.device = device
     imageContext = CIContext(mtlDevice: device, options: [.cacheIntermediates: false,
-      .workingColorSpace: CGColorSpace(name: CGColorSpace.extendedLinearITUR_2020)!])
+      .workingColorSpace: workingColorSpace])
     super.init(frame: .zero)
+    guard let displayLayer = displayLayer else { return nil }
     isUserInteractionEnabled = false
     backgroundColor = .black
     displayLayer.videoGravity = .resizeAspect
@@ -52,7 +54,7 @@ final class AppleHdrView: UIView, FlutterPlatformView {
   override func didMoveToWindow() {
     super.didMoveToWindow()
     if window == nil {
-      displayLayer.flushAndRemoveImage()
+      displayLayer?.flushAndRemoveImage()
       displayWindow?.avDisplayManager.preferredDisplayCriteria = previousCriteria
       displayWindow = nil; matched = false
     }
@@ -101,16 +103,18 @@ final class AppleHdrView: UIView, FlutterPlatformView {
       let entry = unsafeBitCast(CFArrayGetValueAtIndex(array, 0), to: CFMutableDictionary.self)
       CFDictionarySetValue(entry, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(), Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
     }
-    if displayLayer.status == .failed { displayLayer.flush() }
-    if displayLayer.isReadyForMoreMediaData {
-      displayLayer.enqueue(sample); framesPresented += 1
+    if let displayLayer = displayLayer {
+      if displayLayer.status == .failed { displayLayer.flush() }
+      if displayLayer.isReadyForMoreMediaData {
+        displayLayer.enqueue(sample); framesPresented += 1
+      }
     }
   }
 
   func status() -> [String: Any] {
     ["transport": transport, "nativeSurface": true, "attachedToWindow": window != nil,
      "headroom": 1, "tenBit": true, "hdrSignalled": false,
-     "pqFramesDelivered": framesPresented, "displayLayerStatus": displayLayer.status.rawValue, "displayMatchRequested": matched,
+     "pqFramesDelivered": framesPresented, "displayLayerStatus": displayLayer?.status.rawValue ?? -1, "displayMatchRequested": matched,
      "renderer": "mpv / AVFoundation 10-bit PQ",
      "fallbackReason": "PQ delivery active; HDMI HDR mode requires display verification"]
   }
@@ -173,8 +177,10 @@ final class AppleHdrTexture: NSObject, ResizableTextureProtocol, @unchecked Send
       let bundle = CFBundleGetBundleWithIdentifier("com.apple.opengles" as CFString)
       return CFBundleGetFunctionPointerForName(bundle, String(cString: name) as CFString)
     }, get_proc_address_ctx: nil)
-    let api = strdup("opengl")!, renderer = strdup("gpu")!
-    defer { free(api); free(renderer) }
+    guard let api = strdup("opengl") else { return nil }
+    defer { free(api) }
+    guard let renderer = strdup("gpu") else { return nil }
+    defer { free(renderer) }
     let result = withUnsafeMutablePointer(to: &initParams) { pointer -> Int32 in
       var params = [
         mpv_render_param(type: MPV_RENDER_PARAM_API_TYPE, data: UnsafeMutableRawPointer(api)),
@@ -309,8 +315,9 @@ final class AppleHdrTexture: NSObject, ResizableTextureProtocol, @unchecked Send
     descriptor.storageMode = .shared
     guard let frame = device.makeTexture(descriptor: descriptor) else { pendingFrames.signal(); return }
     bytes.withUnsafeBytes { buffer in
+      guard let baseAddress = buffer.baseAddress else { return }
       frame.replace(region: MTLRegionMake2D(0, 0, Int(size.width), Int(size.height)), mipmapLevel: 0,
-        withBytes: buffer.baseAddress!, bytesPerRow: Int(size.width) * 16)
+        withBytes: baseAddress, bytesPerRow: Int(size.width) * 16)
     }
     DispatchQueue.main.async { [weak self] in
       guard let self = self else { return }

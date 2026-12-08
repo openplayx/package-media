@@ -19,7 +19,7 @@ final class AppleHdrView: UIView, FlutterPlatformView {
   var onResize: (() -> Void)?
   private(set) var framesPresented = 0
   var activeHdr = true
-  var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+  var metalLayer: CAMetalLayer? { layer as? CAMetalLayer }
 
   init?(hdr: Bool) {
     guard #available(iOS 16.0, tvOS 16.0, *),
@@ -49,6 +49,7 @@ final class AppleHdrView: UIView, FlutterPlatformView {
       pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
     } catch { return nil }
     super.init(frame: .zero)
+    guard let metalLayer = metalLayer else { return nil }
     isUserInteractionEnabled = false
     metalLayer.device = device
     metalLayer.pixelFormat = .rgba16Float
@@ -64,11 +65,11 @@ final class AppleHdrView: UIView, FlutterPlatformView {
     super.layoutSubviews()
     let scale = window?.screen.scale ?? contentScaleFactor
     let visibleSize = window.map { convert(bounds, to: $0).size } ?? bounds.size
-    metalLayer.drawableSize = CGSize(width: max(1, visibleSize.width * scale), height: max(1, visibleSize.height * scale))
+    metalLayer?.drawableSize = CGSize(width: max(1, visibleSize.width * scale), height: max(1, visibleSize.height * scale))
     onResize?()
   }
 
-  var renderPixelSize: CGSize { metalLayer.drawableSize }
+  var renderPixelSize: CGSize { metalLayer?.drawableSize ?? .zero }
 
   var headroom: Double {
     if #available(iOS 16.0, tvOS 16.0, *) {
@@ -80,7 +81,7 @@ final class AppleHdrView: UIView, FlutterPlatformView {
   func present(_ frame: MTLTexture, completion: @escaping @Sendable () -> Void = {}) {
     guard window != nil, bounds.width > 0, bounds.height > 0,
           UIApplication.shared.applicationState == .active,
-          let drawable = metalLayer.nextDrawable(),
+          let drawable = metalLayer?.nextDrawable(),
           let command = commands.makeCommandBuffer() else { completion(); return }
     let pass = MTLRenderPassDescriptor()
     pass.colorAttachments[0].texture = drawable.texture
@@ -99,9 +100,9 @@ final class AppleHdrView: UIView, FlutterPlatformView {
 
   func status() -> [String: Any] {
     var edr = false
-    if #available(iOS 16.0, tvOS 16.0, *) { edr = metalLayer.wantsExtendedDynamicRangeContent }
+    if #available(iOS 16.0, tvOS 16.0, *) { edr = metalLayer?.wantsExtendedDynamicRangeContent ?? false }
     return ["transport": transport, "nativeSurface": true, "attachedToWindow": window != nil && activeHdr,
-     "headroom": headroom, "floatingPoint": metalLayer.pixelFormat == .rgba16Float,
+     "headroom": headroom, "floatingPoint": metalLayer?.pixelFormat == .rgba16Float,
      "wantsEDR": edr,
      "framesPresented": framesPresented, "renderer": "mpv / Metal EDR"]
   }
@@ -164,8 +165,10 @@ final class AppleHdrTexture: NSObject, ResizableTextureProtocol, @unchecked Send
       let bundle = CFBundleGetBundleWithIdentifier("com.apple.opengles" as CFString)
       return CFBundleGetFunctionPointerForName(bundle, String(cString: name) as CFString)
     }, get_proc_address_ctx: nil)
-    let api = strdup("opengl")!, renderer = strdup("gpu")!
-    defer { free(api); free(renderer) }
+    guard let api = strdup("opengl") else { return nil }
+    defer { free(api) }
+    guard let renderer = strdup("gpu") else { return nil }
+    defer { free(renderer) }
     let result = withUnsafeMutablePointer(to: &initParams) { pointer -> Int32 in
       var params = [
         mpv_render_param(type: MPV_RENDER_PARAM_API_TYPE, data: UnsafeMutableRawPointer(api)),
@@ -300,8 +303,9 @@ final class AppleHdrTexture: NSObject, ResizableTextureProtocol, @unchecked Send
     descriptor.storageMode = .shared
     guard let frame = device.makeTexture(descriptor: descriptor) else { pendingFrames.signal(); return }
     bytes.withUnsafeBytes { buffer in
+      guard let baseAddress = buffer.baseAddress else { return }
       frame.replace(region: MTLRegionMake2D(0, 0, Int(size.width), Int(size.height)), mipmapLevel: 0,
-        withBytes: buffer.baseAddress!, bytesPerRow: Int(size.width) * 16)
+        withBytes: baseAddress, bytesPerRow: Int(size.width) * 16)
     }
     DispatchQueue.main.async { [weak self] in
       guard let self = self else { return }
