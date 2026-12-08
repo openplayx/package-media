@@ -35,6 +35,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
 
   private let handle: OpaquePointer
   private let enableHardwareAcceleration: Bool
+  private let hdrTexture: AppleHdrTexture?
   private let registry: FlutterTextureRegistry
   private let textureUpdateCallback: TextureUpdateCallback
   private let worker: Worker = .init()
@@ -50,6 +51,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
     handle: Int64,
     configuration: VideoOutputConfiguration,
     registry: FlutterTextureRegistry,
+    hdrTexture: AppleHdrTexture? = nil,
     textureUpdateCallback: @escaping TextureUpdateCallback
   ) {
     guard let handle = OpaquePointer(bitPattern: Int(handle)) else {
@@ -57,6 +59,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
       return nil
     }
 
+    self.hdrTexture = hdrTexture
     self.handle = handle
     width = configuration.width
     height = configuration.height
@@ -100,7 +103,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
     }
 
     let textureHW: TextureHW? =
-      enableHardwareAcceleration
+      enableHardwareAcceleration && hdrTexture == nil
       ? TextureHW(
         handle: handle,
         // Use `weak self` to prevent memory leaks
@@ -113,7 +116,9 @@ public class VideoOutput: NSObject, @unchecked Sendable {
       )
       : nil
 
-    if let textureHW = textureHW {
+    if let hdr = hdrTexture {
+      texture = SafeResizableTexture(hdr)
+    } else if let textureHW = textureHW {
       texture = SafeResizableTexture(textureHW)
     } else {
       if enableHardwareAcceleration {

@@ -33,9 +33,12 @@ class AndroidVideoController extends PlatformVideoController {
   /// [Lock] used to synchronize [onLoadHooks], [onUnloadHooks] & [subscription].
   final lock = Lock();
 
+  bool _disposed = false;
+
   NativePlayer get platform => player.platform as NativePlayer;
 
   Future<void> setProperty(String key, String value) async {
+    if (_disposed || platform.disposed) return;
     await platform.setProperty(key, value, waitForInitialization: false);
   }
 
@@ -48,6 +51,7 @@ class AndroidVideoController extends PlatformVideoController {
   /// Listener for updating the --wid property.
   Future<void> widListener() {
     return lock.synchronized(() async {
+      if (_disposed || platform.disposed) return;
       final width = rect.value?.width.toInt() ?? 1;
       final height = rect.value?.height.toInt() ?? 1;
       final androidSurfaceSizeValue = [width, height].join('x');
@@ -70,8 +74,10 @@ class AndroidVideoController extends PlatformVideoController {
       );
       // Instead of seeking to the start (Duration.zero), seek to the current playback position
       // without jumping the user to the start of the media.
-      final currentPosition = player.state.position;
-      await player.seek(currentPosition);
+      if (!_disposed && !platform.disposed && widValue != '0') {
+        final currentPosition = player.state.position;
+        await player.seek(currentPosition);
+      }
     });
   }
 
@@ -188,6 +194,33 @@ class AndroidVideoController extends PlatformVideoController {
     // Store the [VideoController] in the [_controllers].
     _controllers[handle] = controller;
 
+    try {
+      final ready = await _channel.invokeMethod<bool>(
+        'VideoOutput.HdrPrepare',
+        {'handle': handle.toString()},
+      );
+      if (ready == true) {
+        controller.nativeSurfaceHandle = handle;
+        controller.nativeSurfaceType = 'com.openplayx/hdr-android';
+        final status = await _channel.invokeMapMethod<String, dynamic>(
+          'VideoOutput.HdrStatus',
+          {'handle': handle.toString()},
+        );
+        final peak = (203 * (status?['headroom'] as num? ?? 1))
+            .round()
+            .clamp(203, 10000);
+        await controller.setProperties({
+          'egl-output-format': 'rgb10_a2',
+          'target-prim': 'bt.2020',
+          'target-trc': 'pq',
+          'target-peak': '$peak',
+          'tone-mapping': 'bt.2390',
+        });
+      }
+    } on MissingPluginException {
+      // Older plugin: use SDR textures.
+    }
+
     await _channel.invokeMethod(
       'VideoOutputManager.Create',
       {
@@ -237,6 +270,9 @@ class AndroidVideoController extends PlatformVideoController {
 
   /// Disposes the instance. Releases allocated resources back to the system.
   Future<void> _dispose() async {
+    _disposed = true;
+    wid.removeListener(widListener);
+    await lock.synchronized(() async {});
     super.dispose();
     wid.dispose();
     wid.removeListener(widListener);

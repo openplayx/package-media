@@ -5,6 +5,8 @@
 /// Use of this source code is governed by MIT license that can be found in the LICENSE file.
 import 'dart:async';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 
 import 'package:media_kit/media_kit.dart';
 
@@ -22,6 +24,46 @@ import 'package:media_kit_video/src/video_controller/video_controller.dart';
 ///
 /// {@endtemplate}
 abstract class PlatformVideoController {
+  /// Native HDR surfaces bypass Flutter's SDR external-texture compositor.
+  /// Set before publishing the first texture id; unsupported devices retain
+  /// the ordinary texture path.
+  int? nativeSurfaceHandle;
+  String? nativeSurfaceType;
+
+  Widget buildSurface(int textureId, FilterQuality filterQuality) {
+    final type = nativeSurfaceType;
+    if (type == 'com.openplayx/hdr-apple') {
+      return UiKitView(
+        viewType: type!,
+        creationParams: {'handle': nativeSurfaceHandle.toString()},
+        creationParamsCodec: const StandardMessageCodec(),
+      );
+    }
+    if (type == 'com.openplayx/hdr-android') {
+      // Hybrid composition preserves SurfaceView's native 10-bit buffers.
+      return PlatformViewLink(
+        viewType: type!,
+        surfaceFactory: (_, controller) => AndroidViewSurface(
+          controller: controller as AndroidViewController,
+          hitTestBehavior: PlatformViewHitTestBehavior.transparent,
+          gestureRecognizers: const {},
+        ),
+        onCreatePlatformView: (params) =>
+            PlatformViewsService.initExpensiveAndroidView(
+          id: params.id,
+          viewType: type,
+          layoutDirection: TextDirection.ltr,
+          creationParams: {'handle': nativeSurfaceHandle.toString()},
+          creationParamsCodec: const StandardMessageCodec(),
+          onFocus: () => params.onFocusChanged(true),
+        )
+              ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
+              ..create(),
+      );
+    }
+    return Texture(textureId: textureId, filterQuality: filterQuality);
+  }
+
   /// The [Player] instance associated with this instance.
   final Player player;
 

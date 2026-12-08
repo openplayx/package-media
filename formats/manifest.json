@@ -2,6 +2,9 @@
   "schema": 1,
   "about": "File format playback samples. 'generate' samples are made locally with ffmpeg from SMPTE bars (320x240, 25 fps) and a 1 kHz stereo tone, 6 s; 'url' samples are downloaded and must match sha256; 'playlist' samples are text files that point at another sample. See tool/prepare_samples.py.",
   "samples": [
+    {"id": "vvc-8bit-266", "ext": "266", "url": "https://fate-suite.ffmpeg.org/vvc/Hierarchical.bit", "sha256": "c5c5016395e99219c153538b03f3cd4ea11d0b4f5d05bc3ab20f46253582e7b9", "expect": {"repeat": true, "seek": false, "duration_ms": null}, "note": "H.266/VVC 8-bit, 30 frames; repeat the short FATE clip to measure decoded/displayed frames."},
+    {"id": "vvc-8bit-h266", "ext": "h266", "url": "https://fate-suite.ffmpeg.org/vvc/Hierarchical.bit", "sha256": "c5c5016395e99219c153538b03f3cd4ea11d0b4f5d05bc3ab20f46253582e7b9", "expect": {"repeat": true, "seek": false, "duration_ms": null}, "note": "H.266/VVC alternate raw bitstream suffix."},
+    {"id": "vvc-10bit-vvc", "ext": "vvc", "url": "https://fate-suite.ffmpeg.org/vvc/vvc_frames_with_ltr.vvc", "sha256": "2a31b362d606946f31b7418d4e6372b8728e46ccca34e4af4416ee94bf04799a", "expect": {"repeat": true, "seek": false, "duration_ms": null}, "note": "H.266/VVC 10-bit with long-term references, 20 frames."},
     {"id": "mp4-h264-aac", "ext": "mp4", "linear": ["ALL-289", "ALL-299"], "generate": ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]},
     {"id": "mp4-h264-10bit", "ext": "mp4", "linear": ["ALL-290"], "generate": ["-c:v", "libx264", "-pix_fmt", "yuv420p10le", "-c:a", "aac"]},
     {"id": "m4v-h264-aac", "ext": "m4v", "generate": ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mp4"]},

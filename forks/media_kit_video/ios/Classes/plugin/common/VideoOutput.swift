@@ -35,6 +35,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
 
   private let handle: OpaquePointer
   private let enableHardwareAcceleration: Bool
+  private var hdrTexture: AppleHdrTexture?
   private let registry: FlutterTextureRegistry
   private let textureUpdateCallback: TextureUpdateCallback
   private let worker: Worker = .init()
@@ -71,7 +72,23 @@ public class VideoOutput: NSObject, @unchecked Sendable {
         safe.replace {
           let update: @Sendable () -> Void = { [weak self] in self?.updateCallback() }
           if software || VideoOutput.isSimulator || !self.enableHardwareAcceleration {
+            // Background PiP retains the existing safe CPU renderer. Its
+            // buffers are SDR; never label them as HDR or retain a PQ target.
+            for name in ["target-prim", "target-trc", "target-peak", "dither-depth"] {
+              mpv_set_property_string(self.handle, name, "auto")
+            }
             return TextureSW(handle: self.handle, updateCallback: update)
+          }
+          if let previous = self.hdrTexture {
+            var replacement: AppleHdrTexture?
+            DispatchQueue.main.sync {
+              replacement = MainActor.assumeIsolated {
+                AppleHdrTexture(handle: Int64(Int(bitPattern: self.handle)),
+                  nativeView: previous.nativeView, updateCallback: update)
+              }
+            }
+            self.hdrTexture = replacement
+            if let replacement = replacement { return replacement }
           }
           return TextureHW(handle: self.handle, updateCallback: update)
             ?? TextureSW(handle: self.handle, updateCallback: update)
@@ -83,6 +100,9 @@ public class VideoOutput: NSObject, @unchecked Sendable {
         }
         self.currentSize = .zero
       }
+      if let hdr = self.hdrTexture {
+        DispatchQueue.main.sync { hdr.nativeView.activeHdr = !software }
+      }
       self._updateCallback()
     }
   }
@@ -92,6 +112,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
     handle: Int64,
     configuration: VideoOutputConfiguration,
     registry: FlutterTextureRegistry,
+    hdrTexture: AppleHdrTexture? = nil,
     textureUpdateCallback: @escaping TextureUpdateCallback
   ) {
     guard let handle = OpaquePointer(bitPattern: Int(handle)) else {
@@ -99,6 +120,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
       return nil
     }
 
+    self.hdrTexture = hdrTexture
     self.handle = handle
     width = configuration.width
     height = configuration.height
@@ -142,7 +164,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
     }
 
     let textureHW: TextureHW? =
-      enableHardwareAcceleration
+      enableHardwareAcceleration && hdrTexture == nil
       ? TextureHW(
         handle: handle,
         // Use `weak self` to prevent memory leaks
@@ -155,7 +177,9 @@ public class VideoOutput: NSObject, @unchecked Sendable {
       )
       : nil
 
-    if let textureHW = textureHW {
+    if let hdr = hdrTexture {
+      texture = SafeResizableTexture(hdr)
+    } else if let textureHW = textureHW {
       texture = SafeResizableTexture(textureHW)
     } else {
       if enableHardwareAcceleration {

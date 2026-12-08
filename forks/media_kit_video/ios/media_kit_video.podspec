@@ -25,6 +25,7 @@ Pod::Spec.new do |s|
   s.source           = { :path => '.' }
   s.platform         = :ios, '9.0'
   s.swift_version    = '5.0'
+  s.frameworks       = 'Metal', 'QuartzCore', 'CoreVideo'
   s.dependency         'Flutter'
   
   if mku.libs_found

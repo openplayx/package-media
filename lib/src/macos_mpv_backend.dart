@@ -8,12 +8,19 @@ import 'package:flutter/widgets.dart';
 import 'package:openplayx_playback/playback.dart';
 
 import 'experimental/macos_hdr_surface.dart';
+import 'hdr_policy.dart';
 import 'mpv_backend.dart';
 
-/// Uses the native floating-point Cocoa output on macOS. Other platforms keep
-/// their existing renderer (gpu-next is unsafe for iOS bitmap subtitles).
-PlayerBackend createMpvBackend() =>
-    Platform.isMacOS ? MacOSMpvBackend() : MpvBackend();
+/// Select native HDR-capable output where the platform provides it. iOS/tvOS
+/// use their GLES/IOSurface bridge; Windows/Wayland use a native video window.
+PlayerBackend createMpvBackend() => Platform.isMacOS
+    ? MacOSMpvBackend()
+    : MpvBackend(
+        nativeDesktopWindow:
+            Platform.isWindows ||
+            (Platform.isLinux &&
+                Platform.environment['WAYLAND_DISPLAY'] != null),
+      );
 
 /// A single native Cocoa callback context is supported by the bundled mpv.
 /// The engine router sends simultaneous players to VLC to avoid sharing
@@ -125,18 +132,8 @@ class MacOSMpvBackend extends PlayerBackend {
 
   /// Decode metadata, never infer HDR from a filename or a codec profile.
   @visibleForTesting
-  static String sourceFormat(Map<String, dynamic> params) {
-    if (params['colormatrix'] == 'dolbyvision') return 'Dolby Vision';
-    if (params.containsKey('scene-max-r') || params.containsKey('scene-avg')) {
-      return 'HDR10+';
-    }
-    return switch (params['gamma']) {
-      'hlg' => 'HLG',
-      'pq' => 'HDR10',
-      null || '' => 'unknown',
-      _ => 'SDR',
-    };
-  }
+  static String sourceFormat(Map<String, dynamic> params) =>
+      HdrPolicy.sourceFormat(params);
 
   Future<void> _sample() async {
     if (_disposed || _busy || _inner == null) return;

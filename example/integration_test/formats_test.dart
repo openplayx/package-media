@@ -221,13 +221,14 @@ class _Check {
         ?.toDouble();
     final referenceSeconds = (expectations['reference_audio_seconds'] as num?)
         ?.toDouble();
-    // FATE includes individual 20 ms audio packets. Repeat those original
-    // bytes during inspection so progress/statistics can actually be sampled.
+    // FATE includes short video clips and individual 20 ms audio packets.
+    // Repeat them during inspection so decoder progress can be sampled.
     final repeatShortClip =
-        referenceSeconds != null &&
-        referenceSeconds > 0 &&
-        referenceSeconds < 1 &&
-        (!wantVideo || expectations['seek'] == false);
+        expectations['repeat'] == true ||
+        (referenceSeconds != null &&
+            referenceSeconds > 0 &&
+            referenceSeconds < 1 &&
+            (!wantVideo || expectations['seek'] == false));
     if (repeatShortClip) metrics['repeated_short_clip'] = true;
     // Real corpus clips include very quiet codec test signals. Compare with
     // their decoded source instead of treating everything below -60 dB as mute.
@@ -376,7 +377,7 @@ class _Check {
       () =>
           backend.value.status == PlaybackStatus.error ||
           (backend.value.status == PlaybackStatus.playing &&
-              (repeatShortClip
+              (repeatShortClip && wantAudio
                   ? sampledFrames > 0
                   : backend.value.position >
                         const Duration(milliseconds: 300)) &&

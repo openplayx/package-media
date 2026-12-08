@@ -3,6 +3,12 @@
 当前状态：**部分完成，尚未完成真机验收**。本文件与 `hdr-samples.json`、
 `tool/hdr_acceptance.py` 是验收入口；素材回归的 `pass` 是播放预期，不是 HDR 输出认证。
 
+2026-12-08 更新：iPhone 14 的 HLG → 原生 Metal EDR 已通过真机播放、暂停、
+跳转和关闭测试；Pixel 9 已观察到 RGB10_A2 / BT.2020 PQ 的系统 HDR 图层。
+tvOS 原生 P010 PQ、Windows D3D11 独立窗口、Linux Wayland Vulkan 独立窗口已接入，
+但不据此宣布所有平台/格式验收完成。详见 [本次记录](HDR_NATIVE_20261208.md)。
+旧 Pixel 9 的 SDR 结论仅对应旧纹理实现，不能代表更新后的原生输出。
+
 ## 当前证据与缺口
 
 | 项目 | 已有证据 | 尚缺 |

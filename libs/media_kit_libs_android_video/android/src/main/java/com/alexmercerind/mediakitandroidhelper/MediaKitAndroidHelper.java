@@ -16,6 +16,10 @@ public class MediaKitAndroidHelper {
 
   private static Context applicationContext;
 
+  public static native int hdrOutputVersion();
+
+  public static native int getSurfaceDataSpace(Object surface);
+
   public static native long newGlobalObjectRef(Object obj);
 
   public static native void deleteGlobalObjectRef(long ref);

@@ -11,6 +11,7 @@ Pod::Spec.new do |s|
   s.source           = { :path => '.' }
   s.platform         = :tvos, '15.0'
   s.swift_version    = '5.0'
+  s.frameworks       = 'Metal', 'QuartzCore', 'CoreVideo'
   s.source_files     = 'Classes/plugin/**/*.swift', 'Headers/**/*.h'
   # flutter-tvos references plugins by path (no .symlinks); the libs package
   # sits in the same package-media checkout.

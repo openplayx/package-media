@@ -44,7 +44,7 @@ SPEC CHECKSUMS:
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
   integration_test: 4a889634ef21a45d28d50d622cf412dc6d9f586e
   media_kit_libs_ios_video: b9ffef6b96c496b6ffb9948dde13bfbf67ff5523
-  media_kit_video: 1746e198cb697d1ffb734b1d05ec429d1fcd1474
+  media_kit_video: de5b9404664b6c8c9ba72bc162fd3f9fe30d07ce
   openplayx_ffmpeg: 31433f453628f6ca20ea0061f7114dce37ddb922
   openplayx_playback: 220ae46cfb85151687cbe7bfdc75b344cc584b43
   vlc_player: 699dea653e88ef41ce54d59f6da3caa7048ba507

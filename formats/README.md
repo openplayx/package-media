@@ -163,6 +163,20 @@ tone mapping and on-screen colour need their own tests); decoded audio checks
 measure the engine's decoded output, not device passthrough (which needs a
 receiver).
 
+### H.266 / VVC
+
+VVC uses the native `vvc` decoder already included in the pinned FFmpeg build
+through the default libmpv route. OpenPlayX includes `.266`, `.h266` and `.vvc`
+in its scan presets and file picker, and advertises `vvc` for Jellyfin/Emby
+direct play. VVC carried in MP4 or MKV uses the same decoder.
+
+Run `tool/test_formats.sh --engine auto --only 'vvc-*'` to check the three raw
+suffixes with SHA-256-pinned FFmpeg FATE samples (8-bit and 10-bit). The short
+clips are repeated during inspection to check decoded/displayed frames,
+video tracks, dimensions and snapshots. Raw streams have no container
+timestamps; these cases do not assert duration or seeking. Existing saved
+custom scan suffixes still need the new suffixes selected in settings.
+
 ### Known issues
 
 - The public AC-4 and MPEG-H 3D Audio samples still need decoders absent from

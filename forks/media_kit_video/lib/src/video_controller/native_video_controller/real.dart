@@ -167,6 +167,26 @@ class NativeVideoController extends PlatformVideoController {
       },
     );
 
+    // The plugin validates the complete floating-point native output before
+    // opting in. Missing/older plugins keep the SDR texture renderer.
+    if ((Platform.isIOS || Platform.operatingSystem == 'tvos') &&
+        configuration.enableHardwareAcceleration) {
+      try {
+        final ready = await _channel.invokeMethod<bool>(
+          'VideoOutput.HdrPrepare',
+          {'handle': handle.toString()},
+        );
+        if (ready == true) {
+          controller.nativeSurfaceHandle = handle;
+          controller.nativeSurfaceType = 'com.openplayx/hdr-apple';
+        }
+      } on MissingPluginException {
+        // An installed plugin from an older build.
+      } on PlatformException {
+        // HDR resources unavailable: continue with SDR output.
+      }
+    }
+
     // Wait until first texture ID is received.
     // We are not waiting on the native-side itself because it will block the UI thread.
     final completer = Completer<void>();

@@ -1,8 +1,64 @@
-# macOS HDR playback
+# HDR playback
+
+## Native output by platform
+
+The shipping mpv backend now bypasses Flutter's SDR external textures where a
+native HDR path is available. Decoded source metadata and output state are
+reported separately; a 10-bit source or HDR-capable display alone is insufficient.
+
+| Platform | Output | Requirements / fallback |
+|---|---|---|
+| iOS | GLES half-float → shared IOSurface → native Metal RGBA16Float, linear BT.2020 EDR | iOS 16+, physical device and working half-float framebuffer; otherwise existing SDR texture |
+| tvOS | GLES half-float → shared IOSurface → Core Image → tagged P010 PQ → AVSampleBufferDisplayLayer | Native 10-bit delivery; tvOS 17+ requests match-content criteria and restores previous criteria on removal; actual HDMI mode still needs verification |
+| Android | Native SurfaceView / hybrid composition, RGB10_A2 EGL BT.2020 PQ | API 28+, HDR10 display capability, reported luminance, 10-bit EGL configuration and PQ extension; old native SDKs or unsupported devices retain SDR textures |
+| macOS | Native Cocoa floating-point EDR layer | Existing default implementation below |
+| Windows | Independent gpu-next / D3D11 video window | Rebuild libmpv with shaderc, SPIRV-Cross and D3D11; enable HDR in Windows; native display determines HDR/SDR output |
+| Linux / Wayland | Independent gpu-next / Vulkan Wayland window | Rebuild libmpv with Vulkan, shaderc and Wayland; HDR/color-management support in the compositor and display required |
+| Linux / X11 | Existing SDR texture with explicit fallback reporting | No generic X11 HDR signalling is claimed |
+
+The desktop native-window mode was explicitly selected for this implementation.
+App play/pause, seek, volume, tracks and subtitles still use the same mpv core.
+The video window accepts mpv keyboard controls; closing it stops playback rather
+than terminating the core. This output mode also renders SDR in the native
+window. Flutter-only transforms and overlays are not transferred to that window.
+
+Apple render targets follow the visible pixel footprint and preserve source
+aspect ratio. Shared IOSurface buffers are recycled only after GPU completion;
+a bounded floating-point readback/upload is retained if cross-API sharing is
+unavailable. Neither route quantizes the HDR image to an 8-bit Flutter texture.
+Display headroom is sampled while rendering on iOS. The 203-nit reference is a
+rendering convention, not a measurement of physical panel luminance.
+
+Android's patched EGL context refuses a PQ target without a 10-bit PQ swapchain.
+It tags both EGL buffers and the native-window dataspace, and supplies a rendered
+signal MaxCLL ceiling where EGL supports it. No source mastering-display metadata
+or frame-average luminance is invented. The Java/native version handshake keeps
+older staged libraries on SDR. Rebuild/stage with
+`ANDROID_NDK_HOME=/path/to/ndk bash tool/ensure_mpv_android.sh arm64-v8a` (and the
+other shipped ABIs before release).
+
+The desktop builds additionally require target-platform shader compiler packages.
+On native MSYS2/MinGW install shaderc and SPIRV-Cross; cross-builds may specify
+`OPX_DESKTOP_HDR_PKGCONFIG` pointing to the target `.pc` files. The existing DLL
+import audit still rejects unbundled DLL dependencies, so static shader libraries
+are required unless packaging is extended. Linux needs Vulkan/shaderc development
+packages, Wayland client/scanner >=1.23 and wayland-protocols >=1.38. Builds fail on
+missing dependencies rather than shipping an apparently HDR-enabled SDR backend.
+
+HDR10/HLG output is distinct from full Dolby Vision or HDR10+ dynamic-metadata
+support. The new mobile paths do not certify those dynamic formats. iOS PiP keeps
+the existing background-safe CPU/SDR output, restoring native HDR on foreground
+return; HDR PiP itself is not implemented or certified. Simulators retain the
+existing software path and cannot certify HDR display output.
+
+See [HDR_NATIVE_20261208.md](HDR_NATIVE_20261208.md) for observed device results,
+remaining hardware checks, and reproducible test entry points.
+
+## macOS native EDR
 
 The default `RoutedPlayerBackend` creates `MacOSMpvBackend` on macOS through
 `createMpvBackend()`. Direct `MpvBackend()` construction remains the low-level
-texture API. Other platforms keep their previous output paths.
+texture API. Other platforms use the native or fallback paths described above.
 
 The native NSView is allocated before mpv initialization and embedded through
 `wid`. Cocoa uses `gpu-next`, a 10-bit GL context and an RGBA16Float display layer

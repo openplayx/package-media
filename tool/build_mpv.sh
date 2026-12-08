@@ -32,7 +32,7 @@ done
 MPV_GIT_URL="${OPX_MPV_GIT_URL:-https://github.com/openplayx/mirror-mpv.git}"
 MPV_REVISION=75f4c92d45ba9681ffa19e7cf01bee2f8d6e98ea
 
-fingerprint="$( { echo "$target"; echo "$MPV_REVISION"; cat "$0" "$root/tool/mpv-deps.tsv"; cat "$ffmpeg/BUILD_FINGERPRINT" 2>/dev/null || true; } |
+fingerprint="$( { echo "$target"; echo "$MPV_REVISION"; cat "$0" "$root/tool/mpv-deps.tsv" "$root/tool/android/mediakitandroidhelper.c" "$root/tool/patches/android-egl-hdr.patch"; cat "$ffmpeg/BUILD_FINGERPRINT" 2>/dev/null || true; } |
   { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d ' ' -f 1)"
 # Windows: libmpv staged inside libs/media_kit_libs_windows_video (its CMake
 # looks there; see below).
@@ -158,9 +158,9 @@ case "$target" in
     # MSYS2's packages (pulled in by its ffmpeg for the sample tools) must not
     # be autodetected (meson also looks through CMake): shaderc, disc and
     # SDL/OpenAL/JACK support are not used by the render API.
-    platform_options=(-Dgl-win32=enabled -Dwasapi=enabled -Dd3d11=disabled
+    platform_options=(-Dgl-win32=enabled -Dwasapi=enabled -Dd3d11=enabled
       -Dd3d-hwaccel=enabled -Diconv=disabled -Dwin32-smtc=disabled
-      -Dshaderc=disabled -Dspirv-cross=disabled -Dlibbluray=disabled -Ddvdnav=disabled
+      -Dshaderc=enabled -Dspirv-cross=enabled -Dlibbluray=disabled -Ddvdnav=disabled
       -Dcdda=disabled -Dopenal=disabled -Djack=disabled -Dsdl2-audio=disabled
       -Dsdl2-video=disabled -Dsdl2-gamepad=disabled -Dsixel=disabled -Dcaca=disabled
       -Djpeg=disabled)
@@ -175,7 +175,7 @@ case "$target" in
     # System Fontconfig for libass; render API over EGL; PulseAudio/ALSA.
     libass_options=(-Dfontconfig=enabled -Ddirectwrite=disabled)
     platform_options=(-Degl=enabled -Dpulse=enabled -Dalsa=enabled -Dx11=disabled
-      -Dwayland=disabled -Ddrm=disabled -Dgbm=disabled -Dvaapi=disabled -Dvdpau=disabled)
+      -Dwayland=enabled -Ddrm=disabled -Dgbm=disabled -Dvaapi=disabled -Dvdpau=disabled)
     ;;
 esac
 mkdir -p "$work/downloads" "$deps/lib/pkgconfig"
@@ -238,6 +238,15 @@ if [ "$system" = linux ]; then
   # Desktop system libraries (Fontconfig, EGL, PulseAudio, ALSA) are linked
   # dynamically from the distribution.
   PKG_CONFIG_LIBDIR="$PKG_CONFIG_LIBDIR:$(pkg-config --variable pc_path pkg-config)"
+fi
+if [ "$system" = windows ]; then
+  # Native D3D11 output additionally needs target shaderc / SPIRV-Cross.
+  # Keep our FFmpeg first; never fall back to host-Linux shader libraries.
+  if command -v cygpath >/dev/null 2>&1; then
+    PKG_CONFIG_LIBDIR="$PKG_CONFIG_LIBDIR;${OPX_DESKTOP_HDR_PKGCONFIG:-$(pkgconf --variable pc_path pkg-config)}"
+  else
+    PKG_CONFIG_LIBDIR="$PKG_CONFIG_LIBDIR:${OPX_DESKTOP_HDR_PKGCONFIG:-/usr/x86_64-w64-mingw32/lib/pkgconfig}"
+  fi
 fi
 export PKG_CONFIG_PATH="$PKG_CONFIG_LIBDIR"
 unset CC CXX CFLAGS CXXFLAGS LDFLAGS CPPFLAGS OBJC OBJCFLAGS
@@ -336,8 +345,17 @@ for sub in glad jinja markupsafe fast_float vulkan-headers; do
   rm -rf "$placebo/3rdparty/$dir"
   mv "$(fetch "$sub")" "$placebo/3rdparty/$dir"
 done
-meson_build libplacebo "$placebo" -Dvulkan=disabled -Dopengl=enabled -Dd3d11=disabled \
-  -Dglslang=disabled -Dshaderc=disabled -Dlcms=disabled -Ddovi=enabled -Dlibdovi=disabled \
+# Native desktop HDR needs an actual HDR-capable swapchain. Fail the build
+# if its shader compiler/display dependencies are missing instead of silently
+# shipping an SDR-only backend. See formats/HDR_PLAYBACK.md.
+placebo_gpu=(-Dvulkan=disabled -Dd3d11=disabled -Dshaderc=disabled)
+mpv_vulkan=disabled
+case "$target" in
+  windows-*) placebo_gpu=(-Dvulkan=disabled -Dd3d11=enabled -Dshaderc=enabled) ;;
+  linux-*) placebo_gpu=(-Dvulkan=enabled -Dd3d11=disabled -Dshaderc=enabled); mpv_vulkan=enabled ;;
+esac
+meson_build libplacebo "$placebo" "${placebo_gpu[@]}" -Dopengl=enabled \
+  -Dglslang=disabled -Dlcms=disabled -Ddovi=enabled -Dlibdovi=disabled \
   -Dxxhash=disabled -Dunwind=disabled -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false
 
 if [ "$system" = windows ]; then
@@ -377,13 +395,16 @@ if ! git -C "$mpv_src" cat-file -e "$MPV_REVISION^{commit}" 2>/dev/null; then
 fi
 git -C "$mpv_src" checkout -q --force --detach "$MPV_REVISION"
 git -C "$mpv_src" clean -fdx -q
+if [[ "$target" = android-* ]]; then
+  git -C "$mpv_src" apply "$root/tool/patches/android-egl-hdr.patch"
+fi
 if ! { meson setup "$(tp "$mpv_build")" "$(tp "$mpv_src")" --cross-file "$(tp "$cross")" --prefix="$(tp "$prefix")" --libdir=lib \
     --buildtype=release --default-library=shared ${prefer_static} \
     -Dlibmpv=true -Dcplayer=false -Dtests=false -Dfuzzers=false \
     -Dmanpage-build=disabled -Dhtml-build=disabled -Dpdf-build=disabled \
     -Dlua=disabled -Djavascript=disabled -Dlibarchive=disabled -Duchardet=disabled \
     -Drubberband=disabled -Dzimg=disabled -Dlcms2=disabled -Dvapoursynth=disabled \
-    -Dlibcurl=disabled -Dlibavdevice=disabled -Dvulkan=disabled \
+    -Dlibcurl=disabled -Dlibavdevice=disabled -Dvulkan="$mpv_vulkan" \
     ${swift_flags:+-Dswift-flags="$swift_flags"} \
     -Dgl=enabled "${platform_options[@]}" "${disc_options[@]}" \
     ${apple_link:+-Dc_link_args="$apple_link"} &&
@@ -428,7 +449,7 @@ if [[ "$target" = android-* ]]; then
   # mpv names the library libmpv.so on Android (no versioned soname).
   cp -L "$prefix/lib/libmpv.so" "$prefix/lib/libmpv.so.packaged"
   "$cc" -shared -fPIC -O2 -fvisibility=hidden -Wl,-z,max-page-size=16384 \
-    "$root/tool/android/mediakitandroidhelper.c" -landroid -llog \
+    "$root/tool/android/mediakitandroidhelper.c" -landroid -llog -ldl \
     -o "$prefix/lib/libmediakitandroidhelper.so"
 fi
 version="$(awk '$1 == "mpv" {n = split($3, part, "/"); print part[n]}' "$root/tool/mpv-deps.tsv")"

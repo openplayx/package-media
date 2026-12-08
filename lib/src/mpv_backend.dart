@@ -14,6 +14,10 @@ import 'dart:typed_data';
 
 import 'package:charset/charset.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import 'hdr_policy.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -36,6 +40,7 @@ class MpvBackend extends PlayerBackend {
   /// `{'ao': 'null'}` in tests.
   MpvBackend({
     Map<String, String> mpvOptions = const {},
+    this.nativeDesktopWindow = false,
     String? experimentalMacOSRenderer,
     MacOSHdrSurface? experimentalMacOSSurface,
   }) {
@@ -58,9 +63,24 @@ class MpvBackend extends PlayerBackend {
       configuration: PlayerConfiguration(
         // Errors and progress come from the streams below.
         logLevel: MPVLogLevel.warn,
-        libass: experimentalMacOSSurface != null,
-        vo: experimentalMacOSSurface == null ? 'null' : 'libmpv',
+        libass: experimentalMacOSSurface != null || nativeDesktopWindow,
+        vo: nativeDesktopWindow
+            ? 'gpu-next'
+            : experimentalMacOSSurface == null
+            ? 'null'
+            : 'libmpv',
         nativeInitializationOptions: {
+          if (nativeDesktopWindow) ...{
+            'vid': 'auto',
+            'hwdec': 'auto-safe',
+            'input-default-bindings': 'yes',
+            'input-vo-keyboard': 'yes',
+            'input-cursor': 'yes',
+            'force-window': 'no',
+            'target-colorspace-hint': 'auto',
+            if (Platform.isWindows) 'gpu-context': 'd3d11',
+            if (Platform.isLinux) 'gpu-context': 'waylandvk',
+          },
           if (experimentalMacOSSurface != null) ...{
             'wid': experimentalMacOSSurface.wid,
             'vid': 'auto',
@@ -71,7 +91,7 @@ class MpvBackend extends PlayerBackend {
         },
       ),
     );
-    _video = experimentalMacOSSurface == null
+    _video = experimentalMacOSSurface == null && !nativeDesktopWindow
         ? VideoController(
             _player,
             configuration: VideoControllerConfiguration(
@@ -80,6 +100,17 @@ class MpvBackend extends PlayerBackend {
           )
         : null;
     _ready = () async {
+      if (nativeDesktopWindow) {
+        // Closing the native window stops this media, preserving the engine
+        // for the next open. Application controls remain usable throughout.
+        await _native.command([
+          'define-section',
+          'openplayx-window',
+          'CLOSE_WIN stop\nq stop\nESC set fullscreen no',
+          'force',
+        ]);
+        await _native.command(['enable-section', 'openplayx-window']);
+      }
       for (final entry in mpvOptions.entries) {
         await _native.setProperty(entry.key, entry.value);
       }
@@ -115,10 +146,97 @@ class MpvBackend extends PlayerBackend {
         _sync();
       }),
     ]);
-    _statsTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => unawaited(_sampleReadSpeed()),
-    );
+    _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      unawaited(_sampleReadSpeed());
+      unawaited(_sampleVideoOutput());
+    });
+  }
+
+  final bool nativeDesktopWindow;
+
+  static const _videoChannel = MethodChannel(
+    'com.alexmercerind/media_kit_video',
+  );
+  PlayerVideoOutput _videoOutput = const PlayerVideoOutput();
+  bool _outputBusy = false;
+
+  Future<void> _sampleVideoOutput() async {
+    if (_disposed ||
+        !_opened ||
+        _outputBusy ||
+        _experimentalMacOSSurface != null) {
+      return;
+    }
+    _outputBusy = true;
+    final session = _session;
+    try {
+      final raw = jsonDecode(await _native.getProperty('video-params'));
+      if (raw is! Map<String, dynamic>) return;
+      final source = HdrPolicy.sourceFormat(raw);
+      Map<String, dynamic>? status;
+      if (Platform.isIOS || Platform.isAndroid || isTvOS) {
+        status = await _videoChannel.invokeMapMethod<String, dynamic>(
+          'VideoOutput.HdrStatus',
+          {'handle': (await _player.handle).toString()},
+        );
+      }
+      if (Platform.isAndroid &&
+          status?['nativeSurface'] == true &&
+          _player.state.position > Duration.zero) {
+        final target = jsonDecode(
+          await _native.getProperty('video-target-params'),
+        );
+        if (target is Map<String, dynamic>) {
+          status = HdrPolicy.androidStatus(
+            status!,
+            target,
+            await _native.getProperty('current-vo'),
+          );
+        }
+      }
+      if (nativeDesktopWindow) {
+        final target = jsonDecode(
+          await _native.getProperty('video-target-params'),
+        );
+        if (target is Map<String, dynamic>) {
+          final gamma = target['gamma'];
+          final peak = (target['sig-peak'] as num?)?.toDouble() ?? 1;
+          final hdr =
+              gamma == 'pq' ||
+              gamma == 'hlg' ||
+              (gamma == 'linear' && peak > 1);
+          status = {
+            'nativeSurface': true,
+            'attachedToWindow': true,
+            'tenBit': hdr,
+            'hdrSignalled': hdr,
+            'headroom': hdr ? peak : 1,
+            'renderer': Platform.isWindows
+                ? 'gpu-next / D3D11 native window'
+                : 'gpu-next / Wayland Vulkan native window',
+          };
+        }
+      }
+      if (_disposed || session != _session) return;
+      _videoOutput = HdrPolicy.output(
+        source,
+        status,
+        platform: Platform.operatingSystem,
+      );
+      _sync();
+    } on MissingPluginException {
+      if (!_disposed && session == _session) {
+        _videoOutput = const PlayerVideoOutput(
+          renderer: 'mpv / SDR texture',
+          fallbackReason: 'Native HDR plugin unavailable',
+        );
+        _sync();
+      }
+    } catch (_) {
+      // Audio-only media and a closing output need not expose video metadata.
+    } finally {
+      _outputBusy = false;
+    }
   }
 
   late final Timer _statsTimer;
@@ -213,6 +331,7 @@ class MpvBackend extends PlayerBackend {
               : PlaybackStatus.playing)
         : PlaybackStatus.paused;
     value = PlayerSnapshot(
+      videoOutput: _videoOutput,
       status: status,
       position: s.position,
       duration: s.duration,
@@ -516,6 +635,7 @@ class MpvBackend extends PlayerBackend {
 
   @override
   Future<void> open(Uri uri) async {
+    _videoOutput = const PlayerVideoOutput();
     await _ready;
     final session = ++_session;
     _readSpeedMBps = null;
@@ -530,7 +650,8 @@ class MpvBackend extends PlayerBackend {
     final rawExt = rawDot <= 0
         ? ''
         : rawName.substring(rawDot + 1).toLowerCase();
-    if ((rawExt == 'aax' || rawExt == 'aaxc') && uri.isScheme('file') &&
+    if ((rawExt == 'aax' || rawExt == 'aaxc') &&
+        uri.isScheme('file') &&
         await isProtectedAax(File.fromUri(uri))) {
       throw const MediaInputUnsupported(MediaInputProblem.protectedAudio);
     }
@@ -675,6 +796,7 @@ class MpvBackend extends PlayerBackend {
     _ended = false;
     _session++;
     _readSpeedMBps = null;
+    _videoOutput = const PlayerVideoOutput();
     value = const PlayerSnapshot();
   }
 
@@ -817,7 +939,9 @@ class MpvBackend extends PlayerBackend {
     if (!_disposed) {
       await _native.setProperty(
         'sub-visibility',
-        (bitmap || _experimentalMacOSSurface != null) ? 'yes' : 'no',
+        (bitmap || _experimentalMacOSSurface != null || nativeDesktopWindow)
+            ? 'yes'
+            : 'no',
       );
       // A cached seek can bypass the demuxer's subtitle preroll and flush the
       // bitmap decoder without replaying its palette/object/display packets.
@@ -1051,7 +1175,7 @@ class MpvBackend extends PlayerBackend {
 
   @override
   bool get supportsPictureInPictureOutput =>
-      !isTvOS && _experimentalMacOSSurface == null;
+      !isTvOS && _experimentalMacOSSurface == null && !nativeDesktopWindow;
   @override
   Future<int?> pictureInPictureHandle() => _player.handle;
 
@@ -1070,20 +1194,36 @@ class MpvBackend extends PlayerBackend {
   }
 
   @override
-  Widget buildVideo() =>
-      _experimentalMacOSSurface?.buildView() ??
-      ValueListenableBuilder<double>(
-        valueListenable: _subtitleScale,
-        builder: (context, scale, _) => Video(
-          controller: _video!,
-          controls: null,
-          fill: const Color(0xFF000000),
-          // The app decides about background playback itself: phones pause
-          // when hidden, but not while the video plays in PiP.
-          pauseUponEnteringBackgroundMode: false,
-          subtitleViewConfiguration: SubtitleViewConfiguration(scale: scale),
-        ),
-      );
+  Widget buildVideo() => nativeDesktopWindow
+      ? Builder(
+          builder: (context) => ColoredBox(
+            color: const Color(0xFF000000),
+            child: Center(
+              child: Text(
+                Localizations.maybeLocaleOf(context)?.languageCode == 'zh'
+                    ? '视频正在独立原生窗口播放'
+                    : 'Playing in the native video window',
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(color: Color(0xFFFFFFFF)),
+              ),
+            ),
+          ),
+        )
+      : _experimentalMacOSSurface?.buildView() ??
+            ValueListenableBuilder<double>(
+              valueListenable: _subtitleScale,
+              builder: (context, scale, _) => Video(
+                controller: _video!,
+                controls: null,
+                fill: const Color(0xFF000000),
+                // The app decides about background playback itself: phones pause
+                // when hidden, but not while the video plays in PiP.
+                pauseUponEnteringBackgroundMode: false,
+                subtitleViewConfiguration: SubtitleViewConfiguration(
+                  scale: scale,
+                ),
+              ),
+            );
 
   Future<void>? _closing;
 

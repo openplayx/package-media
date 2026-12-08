@@ -22,20 +22,44 @@ import io.flutter.plugin.common.MethodChannel.Result;
  */
 public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler {
     private MethodChannel channel;
+    private android.content.Context context;
     private VideoOutputManager videoOutputManager;
 
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding flutterPluginBinding) {
+        context = flutterPluginBinding.getApplicationContext();
         channel = new MethodChannel(flutterPluginBinding.getBinaryMessenger(), "com.alexmercerind/media_kit_video");
         channel.setMethodCallHandler(this);
 
         videoOutputManager = new VideoOutputManager(flutterPluginBinding.getTextureRegistry());
+        flutterPluginBinding.getPlatformViewRegistry().registerViewFactory("com.openplayx/hdr-android",
+            new io.flutter.plugin.platform.PlatformViewFactory(io.flutter.plugin.common.StandardMessageCodec.INSTANCE) {
+                @Override public io.flutter.plugin.platform.PlatformView create(android.content.Context context, int id, Object args) {
+                    java.util.Map<?, ?> params = (java.util.Map<?, ?>) args;
+                    HdrSurfaceOutput output = videoOutputManager.hdrOutput(Long.parseLong((String) params.get("handle")));
+                    if (output == null) throw new IllegalStateException("HDR output disposed");
+                    output.attach(context);
+                    return new io.flutter.plugin.platform.PlatformView() {
+                        @Override public android.view.View getView() { return output.getView(); }
+                        @Override public void dispose() { output.detach(); }
+                    };
+                }
+            });
 
     }
 
     @Override
     public void onMethodCall(@NonNull MethodCall call, @NonNull Result result) {
         switch (call.method) {
+            case "VideoOutput.HdrPrepare": {
+                result.success(videoOutputManager.prepareHdr(Long.parseLong(call.argument("handle")), context));
+                break;
+            }
+            case "VideoOutput.HdrStatus": {
+                HdrSurfaceOutput output = videoOutputManager.hdrOutput(Long.parseLong(call.argument("handle")));
+                result.success(output == null ? java.util.Collections.singletonMap("nativeSurface", false) : output.status());
+                break;
+            }
             case "VideoOutputManager.Create": {
                 final long handle = Long.parseLong(call.argument("handle"));
                 videoOutputManager.create(handle, (id, wid, width, height) -> channel.invokeMethod("VideoOutput.Resize", new HashMap<String, Object>() {{

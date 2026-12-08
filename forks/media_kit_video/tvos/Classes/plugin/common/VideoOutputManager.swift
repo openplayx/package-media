@@ -5,6 +5,31 @@
 #endif
 
 public class VideoOutputManager: NSObject {
+  private var hdrTextures = [Int64: AppleHdrTexture]()
+
+  @MainActor
+  func prepareHdr(handle: Int64) -> Bool {
+    #if targetEnvironment(simulator)
+    return false
+    #else
+    if hdrTextures[handle] != nil { return true }
+    let texture = AppleHdrTexture(handle: handle, updateCallback: { [weak self] in
+      DispatchQueue.main.async { self?.videoOutputs[handle]?.updateCallback() }
+    })
+    hdrTextures[handle] = texture
+    if texture == nil, let pointer = OpaquePointer(bitPattern: Int(handle)) {
+      for name in ["target-prim", "target-trc", "target-peak", "dither-depth"] {
+        mpv_set_property_string(pointer, name, "auto")
+      }
+      mpv_set_property_string(pointer, "vid", "auto")
+    }
+    return texture != nil
+    #endif
+  }
+
+  @MainActor
+  func hdrView(for handle: Int64) -> AppleHdrView? { hdrTextures[handle]?.nativeView }
+
   private let registry: FlutterTextureRegistry
   private var videoOutputs = [Int64: VideoOutput]()
 
@@ -21,6 +46,7 @@ public class VideoOutputManager: NSObject {
       handle: handle,
       configuration: configuration,
       registry: self.registry,
+      hdrTexture: hdrTextures[handle],
       textureUpdateCallback: textureUpdateCallback
     ) else {
       NSLog("VideoOutputManager: invalid handle: \(handle)")
@@ -54,5 +80,6 @@ public class VideoOutputManager: NSObject {
     }
 
     self.videoOutputs[handle] = nil
+    hdrTextures[handle] = nil
   }
 }

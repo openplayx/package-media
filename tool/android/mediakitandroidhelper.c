@@ -4,6 +4,8 @@
 // natives, plus the C functions media_kit's Dart code looks up.
 #include <android/api-level.h>
 #include <android/asset_manager_jni.h>
+#include <android/native_window_jni.h>
+#include <dlfcn.h>
 #include <jni.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -125,4 +127,21 @@ EXPORT int MediaKitAndroidHelperOpenFileDescriptor(const char *uri) {
   if (!cls) return -1;
   jint fd = JNI(openFileDescriptorNative)(env, cls, (*env)->NewStringUTF(env, uri));
   return fd;
+}
+
+// This version marker prevents new Java code from enabling PQ output with an
+// older staged helper/mpv build that lacks EGL colourscape signalling.
+EXPORT jint JNICALL JNI(hdrOutputVersion)(JNIEnv *env, jclass cls) {
+  (void)env; (void)cls; return 1;
+}
+EXPORT jint JNICALL JNI(getSurfaceDataSpace)(JNIEnv *env, jclass cls, jobject surface) {
+  (void)cls;
+  typedef int32_t (*get_dataspace_fn)(ANativeWindow *);
+  get_dataspace_fn get_dataspace = (get_dataspace_fn)dlsym(RTLD_DEFAULT, "ANativeWindow_getBuffersDataSpace");
+  if (!get_dataspace) return 0;
+  ANativeWindow *window = ANativeWindow_fromSurface(env, surface);
+  if (!window) return 0;
+  int32_t dataspace = get_dataspace(window);
+  ANativeWindow_release(window);
+  return dataspace;
 }

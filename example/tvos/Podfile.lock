@@ -23,7 +23,7 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   media_kit_libs_tvos_video: db9d2cc118d20322c4d62da9f55d05543132b1aa
-  media_kit_video: 83eb2e8b3a212e7c3361dc0abb989e3d05fe895c
+  media_kit_video: 887f3611b65d8c70681d1c0759efaf3ba53fc3f6
   openplayx_ffmpeg: 0a76931801f2210f9127e1dbd12dd0bfb02c4c39
   openplayx_playback: 5e66e106f730d18e6967e88ef35b4264160ef70b
 

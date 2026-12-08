@@ -41,6 +41,7 @@ public class MediaKitVideoPlugin: NSObject, @preconcurrency FlutterPlugin {
       channel: channel,
       utils: utils
     )
+    registrar.register(AppleHdrViewFactory(manager: instance.videoOutputManager), withId: "com.openplayx/hdr-apple")
     registrar.addMethodCallDelegate(instance, channel: channel)
   }
 
@@ -65,6 +66,14 @@ public class MediaKitVideoPlugin: NSObject, @preconcurrency FlutterPlugin {
     result: @escaping FlutterResult
   ) {
     switch call.method {
+    case "VideoOutput.HdrPrepare":
+      let args = call.arguments as? [String: Any]
+      guard let handle = Self.parseHandle(args, result) else { return }
+      result(videoOutputManager.prepareHdr(handle: handle))
+    case "VideoOutput.HdrStatus":
+      let args = call.arguments as? [String: Any]
+      guard let handle = Self.parseHandle(args, result) else { return }
+      result(videoOutputManager.hdrView(for: handle)?.status() ?? ["nativeSurface": false, "renderer": "mpv / SDR texture"])
     case "VideoOutputManager.Create":
       handleCreateMethodCall(call.arguments, result)
     case "VideoOutputManager.SetSize":

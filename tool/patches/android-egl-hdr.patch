@@ -1,0 +1,69 @@
+--- a/video/out/opengl/context_android.c
++++ b/video/out/opengl/context_android.c
+@@ -15,10 +15,14 @@
+  * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
+  */
+ 
++#include <dlfcn.h>
+ #include <EGL/egl.h>
+ #include <EGL/eglext.h>
+ 
+ #include "video/out/android_common.h"
++#include "video/out/gpu/video.h"
++#include "options/m_config.h"
++#include "utils.h"
+ #include "egl_helpers.h"
+ #include "common/common.h"
+ #include "context.h"
+@@ -74,12 +78,50 @@
+     eglGetConfigAttrib(p->egl_display, config, EGL_NATIVE_VISUAL_ID, &format);
+     ANativeWindow_setBuffersGeometry(native_window, 0, 0, format);
+ 
++    // Flutter external textures cannot preserve HDR signalling. OpenPlayX's
++    // native SurfaceView opts into PQ only after checking display and EGL
++    // support and selecting an RGB10_A2 configuration. Never silently create
++    // an untagged surface while rendering PQ values.
++    struct gl_video_opts *video_opts = mp_get_config_group(p, ctx->global,
++                                                          &gl_video_conf);
++    EGLint surface_attrs[] = {EGL_NONE, EGL_NONE, EGL_NONE};
++    if (video_opts->target_trc == PL_COLOR_TRC_PQ) {
++        const char *extensions = eglQueryString(p->egl_display, EGL_EXTENSIONS);
++        EGLint red_bits = 0;
++        eglGetConfigAttrib(p->egl_display, config, EGL_RED_SIZE, &red_bits);
++        if (!gl_check_extension(extensions, "EGL_EXT_gl_colorspace_bt2020_pq") ||
++            red_bits < 10) {
++            MP_ERR(ctx, "PQ output requires a 10-bit BT.2020 PQ EGL surface.\n");
++            goto fail;
++        }
++        surface_attrs[0] = EGL_GL_COLORSPACE_KHR;
++        surface_attrs[1] = EGL_GL_COLORSPACE_BT2020_PQ_EXT;
++    }
+     p->egl_surface = eglCreateWindowSurface(p->egl_display, config,
+-                                    (EGLNativeWindowType)native_window, NULL);
++                                    (EGLNativeWindowType)native_window, surface_attrs);
+ 
+     if (p->egl_surface == EGL_NO_SURFACE) {
+         MP_FATAL(ctx, "Could not create EGL surface!\n");
+         goto fail;
++    }
++
++    if (video_opts->target_trc == PL_COLOR_TRC_PQ) {
++        // Make the native-window default agree with EGL's per-buffer PQ tag.
++        // Resolve at runtime to retain support for the library's API-24 ABI.
++        typedef int32_t (*set_dataspace_fn)(ANativeWindow *, int32_t);
++        set_dataspace_fn set_dataspace = (set_dataspace_fn)dlsym(
++            RTLD_DEFAULT, "ANativeWindow_setBuffersDataSpace");
++        if (set_dataspace)
++            set_dataspace(native_window, 0x09c60000); // ADATASPACE_BT2020_PQ
++        const char *extensions = eglQueryString(p->egl_display, EGL_EXTENSIONS);
++        if (video_opts->target_peak > 0 &&
++            gl_check_extension(extensions, "EGL_EXT_surface_CTA861_3_metadata")) {
++            // This is the ceiling of the rendered signal after tone mapping,
++            // not a fabricated source mastering-display measurement.
++            eglSurfaceAttrib(p->egl_display, p->egl_surface,
++                EGL_CTA861_3_MAX_CONTENT_LIGHT_LEVEL_EXT,
++                video_opts->target_peak * EGL_METADATA_SCALING_EXT);
++        }
+     }
+ 
+     if (!eglMakeCurrent(p->egl_display, p->egl_surface, p->egl_surface,

@@ -417,11 +417,10 @@ class VideoState extends State<Video> with WidgetsBindingObserver {
                                           children: [
                                             const SizedBox(),
                                             Positioned.fill(
-                                              child: Texture(
-                                                textureId: id,
-                                                filterQuality:
-                                                    videoViewParameters
-                                                        .filterQuality,
+                                              child: notifier.buildSurface(
+                                                id,
+                                                videoViewParameters
+                                                    .filterQuality,
                                               ),
                                             ),
                                             // Keep the |Texture| hidden before the first frame renders. In native implementation, if no default frame size is passed (through VideoController), a starting 1 pixel sized texture/surface is created to initialize the render context & check for H/W support.
@@ -479,7 +478,9 @@ typedef VideoControlsBuilder = Widget Function(VideoState state);
 /// Makes the native window enter fullscreen.
 Future<void> defaultEnterNativeFullscreen() async {
   try {
-    if (Platform.isAndroid || Platform.isIOS || Platform.operatingSystem == 'tvos') {
+    if (Platform.isAndroid ||
+        Platform.isIOS ||
+        Platform.operatingSystem == 'tvos') {
       await Future.wait(
         [
           SystemChrome.setEnabledSystemUIMode(
@@ -509,7 +510,9 @@ Future<void> defaultEnterNativeFullscreen() async {
 /// Makes the native window exit fullscreen.
 Future<void> defaultExitNativeFullscreen() async {
   try {
-    if (Platform.isAndroid || Platform.isIOS || Platform.operatingSystem == 'tvos') {
+    if (Platform.isAndroid ||
+        Platform.isIOS ||
+        Platform.operatingSystem == 'tvos') {
       await Future.wait(
         [
           SystemChrome.setEnabledSystemUIMode(
