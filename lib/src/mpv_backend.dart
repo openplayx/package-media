@@ -1161,7 +1161,26 @@ class MpvBackend extends PlayerBackend {
     }
     final dropped =
         await prop('frame-drop-count') + await prop('decoder-frame-drop-count');
+    bool? hardwareDecoding;
+    String? hardwareDecoder;
+    if ((_player.state.width ?? 0) > 0 && (_player.state.height ?? 0) > 0) {
+      try {
+        // `hwdec` is only a preference. `hwdec-current` reports what the
+        // decoder actually selected, including a fallback to software.
+        final current = (await _native.getProperty('hwdec-current')).trim();
+        if (current == 'no') {
+          hardwareDecoding = false;
+        } else if (current.isNotEmpty && current != 'auto') {
+          hardwareDecoding = true;
+          hardwareDecoder = current;
+        }
+      } catch (_) {
+        // Optional diagnostics must not hide the existing frame counters.
+      }
+    }
     return PlayerStats(
+      hardwareDecoding: hardwareDecoding,
+      hardwareDecoder: hardwareDecoder,
       decodedVideo: frame + dropped,
       displayedPictures: frame,
       lostPictures: dropped,

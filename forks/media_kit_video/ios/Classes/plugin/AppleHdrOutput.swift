@@ -33,7 +33,9 @@ final class AppleHdrView: UIView, FlutterPlatformView {
     struct Vertex { float4 position [[position]]; float2 uv; };
     vertex Vertex hdr_vertex(uint id [[vertex_id]]) {
       float2 p = float2((id << 1) & 2, id & 2);
-      return {float4(p * 2.0 - 1.0, 0, 1), float2(p.x, p.y)};
+      // Metal's viewport places clip-space +Y at the top. Both IOSurface
+      // and readback uploads store the video's first row at texture Y=0.
+      return {float4(p * 2.0 - 1.0, 0, 1), float2(p.x, 1.0 - p.y)};
     }
     fragment float4 hdr_fragment(Vertex v [[stage_in]], texture2d<float> image [[texture(0)]]) {
       constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
