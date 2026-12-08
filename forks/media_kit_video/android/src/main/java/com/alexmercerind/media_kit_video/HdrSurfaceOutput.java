@@ -61,7 +61,9 @@ final class HdrSurfaceOutput implements PlatformView, SurfaceHolder.Callback {
     void attach(Context context) {
         detach();
         view = new SurfaceView(context);
-        view.getHolder().setFormat(PixelFormat.RGBA_1010102);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            view.getHolder().setFormat(PixelFormat.RGBA_1010102);
+        }
         view.getHolder().setFixedSize(width, height);
         view.getHolder().addCallback(this);
     }
@@ -81,7 +83,7 @@ final class HdrSurfaceOutput implements PlatformView, SurfaceHolder.Callback {
             Class<?> cls = Class.forName("com.alexmercerind.mediakitandroidhelper.MediaKitAndroidHelper");
             Method fn = cls.getDeclaredMethod(method, types); fn.setAccessible(true);
             return fn.invoke(null, args);
-        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+        } catch (Exception e) { throw new IllegalStateException(e); }
     }
 
     @Override public void surfaceCreated(SurfaceHolder holder) {
@@ -104,7 +106,10 @@ final class HdrSurfaceOutput implements PlatformView, SurfaceHolder.Callback {
     Map<String, Object> status() {
         Map<String, Object> status = new HashMap<>();
         status.put("nativeSurface", true);
-        status.put("attachedToWindow", view != null && view.isAttachedToWindow() && wid != 0);
+        boolean attached = view != null
+            && (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT || view.isAttachedToWindow())
+            && wid != 0;
+        status.put("attachedToWindow", attached);
         status.put("headroom", peak / 203.0);
         status.put("floatingPoint", false);
         status.put("tenBit", true);
