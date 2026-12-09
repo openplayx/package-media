@@ -43,6 +43,7 @@ class MpvBackend extends PlayerBackend {
     this.nativeDesktopWindow = false,
     String? experimentalMacOSRenderer,
     MacOSHdrSurface? experimentalMacOSSurface,
+    bool experimentalMacOSEdr = true,
   }) {
     if (experimentalMacOSRenderer != null &&
         (!Platform.isMacOS ||
@@ -86,7 +87,7 @@ class MpvBackend extends PlayerBackend {
             'vid': 'auto',
             'hwdec': 'auto',
             'cocoa-cb-renderer': experimentalMacOSRenderer ?? 'gpu-next',
-            'cocoa-cb-10bit-context': 'yes',
+            'cocoa-cb-10bit-context': experimentalMacOSEdr ? 'yes' : 'no',
           },
         },
       ),

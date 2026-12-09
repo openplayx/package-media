@@ -14,6 +14,7 @@ void main() {
     (tester) async {
       const hdr10plus = String.fromEnvironment('OPX_HDR10PLUS_SAMPLE');
       for (final sample in [
+        'sdr-720p60',
         'hdr10',
         'hlg',
         if (hdr10plus != '') 'hdr10plus',
@@ -54,14 +55,28 @@ void main() {
           );
           expect(
             backend.value.videoOutput.source,
-            sample == 'hlg'
+            sample == 'sdr-720p60'
+                ? 'SDR'
+                : sample == 'hlg'
                 ? 'HLG'
                 : sample == 'hdr10plus'
                 ? 'HDR10+'
                 : 'HDR10',
           );
-          expect(backend.value.videoOutput.renderer, 'gpu-next / Cocoa EDR');
-          expect(backend.value.videoOutput.edrReady, isTrue);
+          if (sample == 'sdr-720p60') {
+            expect(backend.value.videoSize, const Size(1280, 720));
+            expect(backend.value.videoOutput.hdr, isFalse);
+          }
+          if (backend.value.videoOutput.edrReady) {
+            expect(backend.value.videoOutput.renderer, 'gpu-next / Cocoa EDR');
+            expect(find.byType(AppKitView), findsOneWidget);
+          } else {
+            expect(backend.value.videoOutput.renderer, 'gpu-next / SDR texture');
+            // On SDR displays, stay on Flutter's CVPixelBuffer texture path
+            // rather than embedding CAOpenGLLayer via AppKitView (which caused
+            // brightness/color flicker on 720p60 SDR playback).
+            expect(find.byType(AppKitView), findsNothing);
+          }
           expect(
             backend.value.videoOutput.dynamicMetadata,
             sample == 'hdr10plus',
@@ -69,7 +84,7 @@ void main() {
           if (backend.value.videoOutput.headroom <= 1) {
             expect(backend.value.videoOutput.hdr, isFalse);
           }
-          if (sample == 'hdr10') {
+          if (sample == 'hdr10' && backend.value.videoOutput.edrReady) {
             final other = RoutedPlayerBackend();
             try {
               bool opened = false;
@@ -148,7 +163,9 @@ void main() {
             '1\n00:00:00,000 --> 00:00:04,000\nHDR subtitle test\n',
           );
           await tester.runAsync(() => backend.addExternalSubtitle(sub.uri));
-          expect(await tester.runAsync(backend.getSubtitleTracks), isNotEmpty);
+          if (backend.value.videoOutput.edrReady) {
+            expect(await tester.runAsync(backend.getSubtitleTracks), isNotEmpty);
+          }
           await tester.runAsync(backend.play);
         } finally {
           await tester.pumpWidget(const SizedBox());

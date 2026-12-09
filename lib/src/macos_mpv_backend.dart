@@ -33,7 +33,7 @@ class MacOSMpvBackend extends PlayerBackend {
   Timer? _timer;
   Future<void>? _closing;
   Future<void> _operations = Future.value();
-  bool _disposed = false, _busy = false, _ownsLease = false;
+  bool _disposed = false, _busy = false, _ownsLease = false, _useEdr = false;
   int _generation = 0;
   int? _targetPeak;
   PlayerVideoOutput _output = const PlayerVideoOutput();
@@ -74,16 +74,43 @@ class MacOSMpvBackend extends PlayerBackend {
           }
           return;
         }
+        Map<String, dynamic>? initialStatus;
+        if (_surface != null) {
+          try {
+            initialStatus = await _surface!.status();
+          } catch (_) {
+            initialStatus = null;
+          }
+        }
+        _useEdr = _surface != null && shouldUseEdr(initialStatus);
+        if (!_useEdr && _surface != null) {
+          // On SDR displays (potentialHeadroom <= 1), embedding mpv's
+          // CAOpenGLLayer via AppKitView inside Flutter's Metal window causes
+          // compositor flicker with zero HDR benefit. Use Flutter's
+          // triple-buffered CVPixelBuffer texture (TextureHW) instead.
+          await _surface!.dispose();
+          _surface = null;
+          if (_ownsLease) {
+            _nativeLeased = false;
+            _ownsLease = false;
+          }
+        }
+        if (_disposed) return;
         _inner = MpvBackend(
           experimentalMacOSRenderer: 'gpu-next',
           experimentalMacOSSurface: _surface,
+          experimentalMacOSEdr: _useEdr,
           mpvOptions: {
-            if (_surface != null) ...{
+            // VideoToolbox zero-copy on macOS uses GL_TEXTURE_RECTANGLE
+            // (sampler2DRect); libplacebo's default chroma scaler emits
+            // textureSize(sampler2DRect, 0) which fails GLSL 410 compilation.
+            'cscale': 'bilinear',
+            if (_useEdr) ...{
               'cocoa-cb-output-csp': 'bt.2100-pq',
               'target-prim': 'bt.2020',
               'target-trc': 'pq',
+              'target-peak': '203',
             },
-            'target-peak': '203',
             'tone-mapping': 'st2094-40',
             'hdr-compute-peak': 'no',
           },
@@ -135,6 +162,17 @@ class MacOSMpvBackend extends PlayerBackend {
   static String sourceFormat(Map<String, dynamic> params) =>
       HdrPolicy.sourceFormat(params);
 
+  /// Only enable macOS PQ/EDR floating-point output when the display actually
+  /// reports EDR headroom capability; forcing a BT.2100 PQ EDR layer on an SDR
+  /// display causes WindowServer compositor brightness/color flicker.
+  @visibleForTesting
+  static bool shouldUseEdr(Map<String, dynamic>? status) {
+    final potential = (status?['potentialHeadroom'] as num?)?.toDouble() ?? 1;
+    final current = (status?['headroom'] as num?)?.toDouble() ?? 1;
+    return (potential.isFinite && potential > 1) ||
+        (current.isFinite && current > 1);
+  }
+
   Future<void> _sample() async {
     if (_disposed || _busy || _inner == null) return;
     final generation = _generation;
@@ -153,12 +191,14 @@ class MacOSMpvBackend extends PlayerBackend {
           layers.any(
             (layer) => layer['halfFloat'] == true && layer['wantsEDR'] == true,
           );
-      // mpv accepts an integer peak. The 203-nit reference is a rendering
-      // policy; screen headroom does not measure physical panel luminance.
-      final peak = (203 * headroom).round().clamp(203, 10000);
-      if (_targetPeak != peak) {
-        await inner.setProperty('target-peak', '$peak');
-        _targetPeak = peak;
+      if (_useEdr) {
+        // mpv accepts an integer peak. The 203-nit reference is a rendering
+        // policy; screen headroom does not measure physical panel luminance.
+        final peak = (203 * headroom).round().clamp(203, 10000);
+        if (_targetPeak != peak) {
+          await inner.setProperty('target-peak', '$peak');
+          _targetPeak = peak;
+        }
       }
       if (_disposed || generation != _generation) return;
       _output = PlayerVideoOutput(
@@ -167,7 +207,9 @@ class MacOSMpvBackend extends PlayerBackend {
         hdr: edr && headroom > 1 && source != 'SDR' && source != 'unknown',
         renderer: _surface == null
             ? 'gpu-next / SDR texture'
-            : 'gpu-next / Cocoa EDR',
+            : edr
+            ? 'gpu-next / Cocoa EDR'
+            : 'gpu-next / Cocoa SDR',
         headroom: headroom,
         dynamicMetadata: source == 'HDR10+',
         fallbackReason: _fallbackReason,

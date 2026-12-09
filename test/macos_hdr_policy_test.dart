@@ -20,4 +20,27 @@ void main() {
       'Dolby Vision',
     );
   });
+
+  test('EDR output is enabled only when display reports headroom > 1', () {
+    expect(MacOSMpvBackend.shouldUseEdr(null), isFalse);
+    expect(
+      MacOSMpvBackend.shouldUseEdr({'headroom': 1.0, 'potentialHeadroom': 1.0}),
+      isFalse,
+    );
+    expect(
+      MacOSMpvBackend.shouldUseEdr({
+        'headroom': double.nan,
+        'potentialHeadroom': double.infinity,
+      }),
+      isFalse,
+    );
+    expect(
+      MacOSMpvBackend.shouldUseEdr({'headroom': 1.0, 'potentialHeadroom': 4.0}),
+      isTrue,
+    );
+    expect(
+      MacOSMpvBackend.shouldUseEdr({'headroom': 2.0, 'potentialHeadroom': 1.0}),
+      isTrue,
+    );
+  });
 }
