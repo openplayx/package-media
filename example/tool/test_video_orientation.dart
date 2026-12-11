@@ -5,6 +5,13 @@ import 'package:image/image.dart' as img;
 
 import 'orientation_pixels.dart';
 
+class NativeSurfaceCaptureUnavailable implements Exception {
+  const NativeSurfaceCaptureUnavailable();
+  @override
+  String toString() =>
+      'Flutter layer omits this native surface; use native GPU/pixel-buffer regression or explicitly authorize --desktop-capture';
+}
+
 /// From example/: dart run tool/test_video_orientation.dart DEVICE OUTPUT
 /// --platform=android|ios|tvos|macos|linux|windows --engines=auto,vlc
 /// --fixtures=PATH --only=sdr-landscape,rotate-90 --flutter=FLUTTER_BIN
@@ -24,6 +31,8 @@ Future<void> main(List<String> args) async {
   for (final arg in args) {
     if (arg == '--android') {
       options['platform'] = 'android';
+    } else if (arg == '--desktop-capture') {
+      options['capture'] = 'desktop';
     } else if (arg.startsWith('--') && arg.contains('=')) {
       final index = arg.indexOf('=');
       options[arg.substring(2, index)] = arg.substring(index + 1);
@@ -67,10 +76,11 @@ Future<void> main(List<String> args) async {
         ),
         'OPX_ORIENTATION_ENGINES': engines.join(','),
         'OPX_ORIENTATION_HOLD_MS': 4000,
+        'OPX_ORIENTATION_CAPTURE': options['capture'] ?? 'layer',
       }),
     );
   final macCapture = File('${output.path}/capture-window');
-  if (platform == 'macos') {
+  if (platform == 'macos' && options['capture'] == 'desktop') {
     final built = await Process.run('swiftc', [
       '${root.path}/tool/capture_orientation.swift',
       '-o',
@@ -157,11 +167,15 @@ Future<void> main(List<String> args) async {
         failures.add('$name: $error');
         observations.add({
           ...record,
-          'status': 'failed',
+          'status': error is NativeSurfaceCaptureUnavailable
+              ? 'blocked'
+              : 'failed',
           'error': '$error',
           'screenshot': screenshot.path,
         });
-        stdout.writeln('FAIL $platform $name: $error');
+        stdout.writeln(
+          '${error is NativeSurfaceCaptureUnavailable ? 'BLOCKED' : 'FAIL'} $platform $name: $error',
+        );
       }
     }
   } finally {
@@ -194,7 +208,13 @@ Future<void> main(List<String> args) async {
       'device': device,
       'observations': observations,
       'failures': failures,
-      'status': failures.isEmpty ? 'passed' : 'failed',
+      'status': failures.isEmpty
+          ? 'passed'
+          : observations.any((r) => r['status'] == 'failed') || !done
+          ? 'failed'
+          : observations.any((r) => r['status'] == 'blocked')
+          ? 'blocked'
+          : 'failed',
     }),
   );
   if (failures.isNotEmpty) {
@@ -216,6 +236,29 @@ Future<void> captureDisplay(
   Directory root,
 ) async {
   ProcessResult result;
+  if (record['captureMode'] == 'layer') {
+    if (record['nativeSurface'] == true) {
+      throw const NativeSurfaceCaptureUnavailable();
+    }
+    final path = record['layerPath'] as String?;
+    if (path == null) throw StateError('Missing Flutter layer artifact');
+    if (platform == 'android') {
+      result = await Process.run('adb', [
+        '-s',
+        device,
+        'exec-out',
+        'run-as',
+        'com.openplayx.openplayx_media_example',
+        'cat',
+        path,
+      ], stdoutEncoding: null);
+      if (result.exitCode != 0) throw StateError('${result.stderr}');
+      screenshot.writeAsBytesSync(result.stdout as List<int>);
+    } else {
+      File(path).copySync(screenshot.path);
+    }
+    return;
+  }
   switch (platform) {
     case 'android':
       result = await Process.run('adb', [

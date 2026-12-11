@@ -131,14 +131,15 @@ tool/test_public_corpus.sh --engine auto --source ffmpeg-fate,matroska-test-file
 ```
 
 Run `bash tool/test_orientation.sh --unit` for fixture validation, pixel
-assertion negative controls and (on macOS) the shipping iOS Metal shader GPU
-regression. For actual display tests, run `bash tool/test_orientation.sh
+assertion negative controls and (on macOS) the shipping iOS Metal shader
+and tvOS Core Image GPU regressions. For actual display tests, run `bash tool/test_orientation.sh
 <device-id> <output-directory> --platform=android` (also `ios`, `tvos`, `macos`,
 `linux`, `windows`). The seven-case matrix covers landscape/portrait, real
 90°/180°/270° container rotation, HDR10 and HLG, with paused and after-seek
-captures through both the default router and VLC. Missing frames, black output
-and wrong quadrant positions fail the gate. See [orientation test coverage,
-platform requirements and observed failures](formats/ORIENTATION_TESTS.md).
+Flutter-layer captures through both the default router and VLC. Native surfaces
+require separate GPU/pixel-buffer validation or explicitly authorized
+`--desktop-capture`. Missing frames, black output and wrong quadrant positions fail the gate. See [orientation test coverage,
+platform analysis, fixes and verification limits](formats/ORIENTATION_TESTS.md).
 
 `OPX_REFERENCE_FFMPEG=/absolute/path/to/ffmpeg` selects the decoder used to
 measure public corpus audio. Use a compatible version when the system FFmpeg

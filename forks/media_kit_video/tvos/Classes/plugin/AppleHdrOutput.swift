@@ -65,7 +65,7 @@ final class AppleHdrView: UIView, FlutterPlatformView {
     guard window != nil, UIApplication.shared.applicationState == .active,
           let linear = CGColorSpace(name: CGColorSpace.extendedLinearITUR_2020),
           let pq = CGColorSpace(name: CGColorSpace.itur_2100_PQ),
-          let image = CIImage(mtlTexture: texture, options: [.colorSpace: pq]) else { return }
+          let image = AppleHdrFrameImage.image(from: texture, colorSpace: pq) else { return }
     let dimensions = CGSize(width: texture.width, height: texture.height)
     if size != dimensions {
       size = dimensions

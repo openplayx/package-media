@@ -1,9 +1,13 @@
 // Test-only native host, also used on tvOS where integration_test is absent.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:openplayx_media/openplayx_media.dart';
+
+final orientationBoundary = GlobalKey();
 
 void emitOrientation(String marker, Map<String, dynamic> data) {
   // Short base64 records survive flutter-tvos's quoted native log forwarding.
@@ -24,6 +28,10 @@ Future<void> runOrientationProbe(
   const hold = int.fromEnvironment(
     'OPX_ORIENTATION_HOLD_MS',
     defaultValue: 4000,
+  );
+  const captureMode = String.fromEnvironment(
+    'OPX_ORIENTATION_CAPTURE',
+    defaultValue: 'layer',
   );
   final cases = (jsonDecode(utf8.decode(base64Decode(encoded))) as List)
       .cast<Map<String, dynamic>>();
@@ -73,6 +81,43 @@ Future<void> runOrientationProbe(
           if (size == null) {
             throw StateError('Missing decoded video dimensions');
           }
+          final renderer = backend.value.videoOutput.renderer;
+          final active = backend is RoutedPlayerBackend
+              ? backend.inner
+              : backend;
+          final nativeSurface =
+              (active is LibVlcBackend &&
+                  !(Platform.isLinux || Platform.isWindows)) ||
+              (active is MpvBackend && active.nativeDesktopWindow) ||
+              [
+                'Metal EDR',
+                'AVFoundation',
+                'Cocoa EDR',
+                'SurfaceView',
+              ].any(renderer.contains);
+          String? layerPath;
+          if (captureMode == 'layer' && !nativeSurface) {
+            final boundary =
+                orientationBoundary.currentContext?.findRenderObject()
+                    as RenderRepaintBoundary?;
+            if (boundary == null) throw StateError('Flutter layer unavailable');
+            // RenderRepaintBoundary delegates to OffsetLayer.toImage without
+            // capturing window chrome, system overlays or other apps.
+            final image = await boundary.toImage();
+            try {
+              final data = await image.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              if (data == null) {
+                throw StateError('Flutter layer capture failed');
+              }
+              layerPath =
+                  '${Directory.systemTemp.path}/$engine-${sample['id']}-$phase.png';
+              File(layerPath).writeAsBytesSync(data.buffer.asUint8List());
+            } finally {
+              image.dispose();
+            }
+          }
           emitOrientation('ORIENTATION_CAPTURE_READY', {
             ...record,
             'phase': phase,
@@ -81,6 +126,9 @@ Future<void> runOrientationProbe(
                 : engine,
             'renderer': backend.value.videoOutput.renderer,
             'source': backend.value.videoOutput.source,
+            'captureMode': captureMode,
+            'nativeSurface': nativeSurface,
+            'layerPath': layerPath,
             'videoSize': [size.width, size.height],
             'positionMs': backend.value.position.inMilliseconds,
           });
@@ -94,9 +142,18 @@ Future<void> runOrientationProbe(
         });
       } finally {
         host.value = null;
-        await settle();
-        await backend.close();
-        backend.dispose();
+        try {
+          await settle();
+          await backend.close().timeout(const Duration(seconds: 20));
+        } catch (error) {
+          failures++;
+          emitOrientation('ORIENTATION_CASE_ERROR', {
+            ...record,
+            'error': 'Player cleanup failed: $error',
+          });
+        } finally {
+          backend.dispose();
+        }
       }
     }
   }
@@ -106,15 +163,18 @@ Future<void> runOrientationProbe(
   }
 }
 
-Widget orientationHost(ValueNotifier<PlayerBackend?> host) => Directionality(
-  textDirection: TextDirection.ltr,
-  child: ColoredBox(
-    color: const Color(0xFF000000),
-    child: ValueListenableBuilder<PlayerBackend?>(
-      valueListenable: host,
-      builder: (_, backend, _) => backend == null
-          ? const SizedBox.expand()
-          : SizedBox.expand(child: PlayerVideoView(backend: backend)),
+Widget orientationHost(ValueNotifier<PlayerBackend?> host) => RepaintBoundary(
+  key: orientationBoundary,
+  child: Directionality(
+    textDirection: TextDirection.ltr,
+    child: ColoredBox(
+      color: const Color(0xFF000000),
+      child: ValueListenableBuilder<PlayerBackend?>(
+        valueListenable: host,
+        builder: (_, backend, _) => backend == null
+            ? const SizedBox.expand()
+            : SizedBox.expand(child: PlayerVideoView(backend: backend)),
+      ),
     ),
   ),
 );
@@ -124,7 +184,11 @@ Future<void> main() async {
   final host = ValueNotifier<PlayerBackend?>(null);
   runApp(orientationHost(host));
   try {
-    await runOrientationProbe(host, () => WidgetsBinding.instance.endOfFrame);
+    await runOrientationProbe(host, () {
+      final binding = WidgetsBinding.instance;
+      binding.ensureVisualUpdate();
+      return binding.endOfFrame.timeout(const Duration(seconds: 10));
+    });
     exit(0);
   } catch (_) {
     exit(1);

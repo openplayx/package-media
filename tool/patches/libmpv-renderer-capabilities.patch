@@ -1,0 +1,22 @@
+diff --git a/video/out/vo_libmpv.c b/video/out/vo_libmpv.c
+--- a/video/out/vo_libmpv.c
++++ b/video/out/vo_libmpv.c
+@@ -56,3 +56,4 @@
+ struct vo_priv {
+     struct mpv_render_context *ctx; // immutable after init
++    struct vo_driver driver;
+ };
+@@ -774,6 +775,13 @@ static int preinit(struct vo *vo)
+     mp_mutex_unlock(&ctx->lock);
+ 
+     vo->hwdec_devs = ctx->hwdec_devs;
++    // The software render API scales pixels but cannot rotate or flip them.
++    // Advertise the selected renderer's capabilities so the output chain
++    // inserts its automatic orientation filters. Keep the driver per VO:
++    // simultaneous software and GPU contexts must not share mutable caps.
++    p->driver = *vo->driver;
++    p->driver.caps = ctx->renderer->driver_caps;
++    vo->driver = &p->driver;
+     control(vo, VOCTRL_PREINIT, NULL);
+ 
+     return 0;
