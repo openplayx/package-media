@@ -38,7 +38,7 @@ class MacOSMpvBackend extends PlayerBackend {
   int? _targetPeak;
   PlayerVideoOutput _output = const PlayerVideoOutput();
   String? _fallbackReason;
-  PlayerBackend get _active => _inner ?? (throw StateError('No media opened'));
+  MpvBackend get _active => _inner ?? (throw StateError('No media opened'));
 
   @override
   Future<void> open(Uri uri) {
@@ -278,6 +278,11 @@ class MacOSMpvBackend extends PlayerBackend {
   @override
   Future<PlayerStats?> getStats() =>
       _inner?.getStats() ?? Future<PlayerStats?>.value();
+
+  bool get colorsInverted => _inner?.colorsInverted ?? false;
+
+  Future<void> setColorsInverted(bool inverted) =>
+      _active.setColorsInverted(inverted);
 
   @override
   Widget buildVideo() => ValueListenableBuilder<PlayerBackend?>(

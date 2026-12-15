@@ -1193,6 +1193,26 @@ class MpvBackend extends PlayerBackend {
   Future<void> setProperty(String name, String value) =>
       _native.setProperty(name, value);
 
+  static const _inversionFilter = '@openplayx-color-invert';
+  bool _colorsInverted = false;
+
+  bool get colorsInverted => _colorsInverted;
+
+  Future<void> setColorsInverted(bool inverted) async {
+    if (inverted == _colorsInverted) return;
+    // Use a labeled filter so toggling it preserves the rest of the chain.
+    await _native.command([
+      'vf',
+      inverted ? 'add' : 'remove',
+      inverted ? '$_inversionFilter:lavfi=[negate]' : _inversionFilter,
+    ]);
+    final filters = await _native.getProperty('vf');
+    _colorsInverted = filters.contains('$_inversionFilter:');
+    if (_colorsInverted != inverted) {
+      throw StateError('Could not change the mpv color inversion filter');
+    }
+  }
+
   @override
   bool get supportsPictureInPictureOutput =>
       !isTvOS && _experimentalMacOSSurface == null && !nativeDesktopWindow;
