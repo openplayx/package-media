@@ -63,11 +63,20 @@ void main() {
         };
         if (backend is MpvBackend) {
           final handle = await backend.pictureInPictureHandle();
-          report['native'] =
+          final native =
               await const MethodChannel('com.alexmercerind/media_kit_video')
                   .invokeMapMethod<String, dynamic>('VideoOutput.HdrStatus', {
                     'handle': '$handle',
                   });
+          report['native'] = native;
+          if (Platform.isIOS && native?['nativeSurface'] == true) {
+            expect(
+              native?['framesPresented'],
+              greaterThan(0),
+              reason:
+                  'A native surface must present video while playback advances',
+            );
+          }
           for (final name in [
             'video-params',
             'video-target-params',

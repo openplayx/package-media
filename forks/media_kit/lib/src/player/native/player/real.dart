@@ -151,6 +151,10 @@ class NativePlayer extends PlatformPlayer {
       await stop(notify: false, synchronized: false);
 
       disposed = true;
+      for (final request in _getPropertyRequests.values) {
+        request.complete('');
+      }
+      _getPropertyRequests.clear();
 
       await super.dispose();
 
@@ -1324,9 +1328,12 @@ class NativePlayer extends PlatformPlayer {
   /// * https://mpv.io/manual/master/#options
   /// * https://mpv.io/manual/master/#properties
   ///
+  /// In async mode, [nonBlocking] waits for an mpv event reply. Use it outside
+  /// property observers, which already run on the event loop.
   Future<String> getProperty(
     String property, {
     bool waitForInitialization = true,
+    bool nonBlocking = false,
   }) async {
     if (disposed) {
       throw AssertionError('[Player] has been disposed');
@@ -1342,11 +1349,29 @@ class NativePlayer extends PlatformPlayer {
           ctx.address, NativeLibrary.path, property, null));
     }
 
+    if (disposed) return '';
     final name = property.toNativeUtf8();
+    if (nonBlocking && configuration.async) {
+      final requestNumber = _asyncRequestNumber++;
+      final completer =
+          _getPropertyRequests[requestNumber] = Completer<String>();
+      final result = mpv.mpv_get_property_async(
+        ctx,
+        requestNumber,
+        name.cast(),
+        generated.mpv_format.MPV_FORMAT_STRING,
+      );
+      calloc.free(name);
+      if (result < 0) {
+        _getPropertyRequests.remove(requestNumber);
+        return '';
+      }
+      return completer.future;
+    }
     final value = mpv.mpv_get_property_string(ctx, name.cast());
+    calloc.free(name);
     if (value != nullptr) {
       final result = value.cast<Utf8>().toDartString();
-      calloc.free(name);
       mpv.mpv_free(value.cast());
 
       return result;
@@ -1531,13 +1556,30 @@ class NativePlayer extends PlatformPlayer {
       }
     }
     if (event.ref.event_id ==
+        generated.mpv_event_id.MPV_EVENT_GET_PROPERTY_REPLY) {
+      final completer = _getPropertyRequests.remove(event.ref.reply_userdata);
+      if (completer != null) {
+        var value = '';
+        if (event.ref.error >= 0 && event.ref.data != nullptr) {
+          final property =
+              event.ref.data.cast<generated.mpv_event_property>().ref;
+          if (property.format == generated.mpv_format.MPV_FORMAT_STRING &&
+              property.data != nullptr) {
+            final data = property.data.cast<Pointer<Utf8>>().value;
+            if (data != nullptr) value = data.toDartString();
+          }
+        }
+        completer.complete(value);
+      }
+    }
+    if (event.ref.event_id ==
         generated.mpv_event_id.MPV_EVENT_SET_PROPERTY_REPLY) {
       final completer = _setPropertyRequests.remove(event.ref.reply_userdata);
-      if (completer == null) {
+      if (completer != null) {
+        completer.complete(event.ref.error);
+      } else if (event.ref.reply_userdata != 0) {
         print(
             'Warning: Received MPV_EVENT_SET_PROPERTY_REPLY with unregistered ID ${event.ref.reply_userdata}');
-      } else {
-        completer.complete(event.ref.error);
       }
     }
     if (event.ref.event_id == generated.mpv_event_id.MPV_EVENT_COMMAND_REPLY) {
@@ -2650,7 +2692,9 @@ class NativePlayer extends PlatformPlayer {
     }
   }
 
-  int _asyncRequestNumber = 0;
+  // Native render callbacks use ID 0 for property updates without a waiter.
+  int _asyncRequestNumber = 1;
+  final Map<int, Completer<String>> _getPropertyRequests = {};
   final Map<int, Completer<int>> _setPropertyRequests = {};
   final Map<int, Completer<int>> _commandRequests = {};
 

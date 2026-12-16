@@ -146,6 +146,7 @@ public class VideoOutput: NSObject, @unchecked Sendable {
     worker.enqueue {
       self.width = width
       self.height = height
+      self._updateCallback()
     }
   }
 
@@ -274,23 +275,10 @@ public class VideoOutput: NSObject, @unchecked Sendable {
     }
   }
 
-    private var videoSize: CGSize {
-        // fixed size
-        if let width = width, let height = height {
-            return CGSize(
-                width: Double(width),
-                height: Double(height)
-            )
-        }
-        
-        let params = MPVHelpers.getVideoOutParams(handle)
-        return CGSize(
-            width: Double(width ?? (params.rotate == 0 || params.rotate == 180
-                                    ? params.dw
-                                    : params.dh)),
-            height: Double(height ?? (params.rotate == 0 || params.rotate == 180
-                                      ? params.dh
-                                      : params.dw))
-        )
+  private var videoSize: CGSize {
+    // The controller pushes display dimensions from mpv's video-params
+    // event. The render worker must not query the mpv core synchronously.
+    guard let width = width, let height = height else { return .zero }
+    return CGSize(width: Double(width), height: Double(height))
   }
 }

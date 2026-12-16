@@ -171,7 +171,7 @@ class MpvBackend extends PlayerBackend {
     _outputBusy = true;
     final session = _session;
     try {
-      final raw = jsonDecode(await _native.getProperty('video-params'));
+      final raw = jsonDecode(await getProperty('video-params'));
       if (raw is! Map<String, dynamic>) return;
       final source = HdrPolicy.sourceFormat(raw);
       Map<String, dynamic>? status;
@@ -184,21 +184,17 @@ class MpvBackend extends PlayerBackend {
       if (Platform.isAndroid &&
           status?['nativeSurface'] == true &&
           _player.state.position > Duration.zero) {
-        final target = jsonDecode(
-          await _native.getProperty('video-target-params'),
-        );
+        final target = jsonDecode(await getProperty('video-target-params'));
         if (target is Map<String, dynamic>) {
           status = HdrPolicy.androidStatus(
             status!,
             target,
-            await _native.getProperty('current-vo'),
+            await getProperty('current-vo'),
           );
         }
       }
       if (nativeDesktopWindow) {
-        final target = jsonDecode(
-          await _native.getProperty('video-target-params'),
-        );
+        final target = jsonDecode(await getProperty('video-target-params'));
         if (target is Map<String, dynamic>) {
           final gamma = target['gamma'];
           final peak = (target['sig-peak'] as num?)?.toDouble() ?? 1;
@@ -252,7 +248,7 @@ class MpvBackend extends PlayerBackend {
     final session = _session;
     _statsBusy = true;
     try {
-      final raw = await _native.getProperty('cache-speed');
+      final raw = await getProperty('cache-speed');
       if (_disposed || session != _session) return;
       final bytesPerSecond = double.tryParse(raw);
       final next = bytesPerSecond == null || bytesPerSecond < 0
@@ -355,7 +351,7 @@ class MpvBackend extends PlayerBackend {
 
   Future<void> _refreshSeekable() async {
     try {
-      final seekable = await _native.getProperty('seekable') == 'yes';
+      final seekable = await getProperty('seekable') == 'yes';
       if (seekable != _seekable && !_disposed) {
         _seekable = seekable;
         _sync();
@@ -862,7 +858,7 @@ class MpvBackend extends PlayerBackend {
     // track list has both.
     final flags = <int, Map<String, dynamic>>{};
     try {
-      final list = jsonDecode(await _native.getProperty('track-list'));
+      final list = jsonDecode(await getProperty('track-list'));
       if (list is List) {
         for (final track in list.whereType<Map<String, dynamic>>()) {
           if (track['type'] == 'sub' && track['id'] is int) {
@@ -917,7 +913,7 @@ class MpvBackend extends PlayerBackend {
     // media_kit's Flutter subtitle overlay handles text, but has no bitmap
     // content to draw. Its default libass=false also disables mpv's native
     // subtitle visibility, silently hiding PGS/VobSub/DVBSub even when decoded.
-    final tracks = jsonDecode(await _native.getProperty('track-list')) as List;
+    final tracks = jsonDecode(await getProperty('track-list')) as List;
     final bitmap = tracks.cast<Map<String, dynamic>>().any(
       (track) =>
           track['type'] == 'sub' &&
@@ -1121,9 +1117,9 @@ class MpvBackend extends PlayerBackend {
 
   @override
   Future<PlayerMediaInfo> getMediaInfo() async {
-    final list = jsonDecode(await _native.getProperty('track-list')) as List;
+    final list = jsonDecode(await getProperty('track-list')) as List;
     return PlayerMediaInfo(
-      title: await _native.getProperty('media-title'),
+      title: await getProperty('media-title'),
       tracks: [
         for (final t in list.cast<Map<String, dynamic>>())
           PlayerTrackInfo(
@@ -1151,13 +1147,12 @@ class MpvBackend extends PlayerBackend {
   @override
   Future<PlayerStats?> getStats() async {
     Future<int> prop(String name) async =>
-        int.tryParse(await _native.getProperty(name)) ?? 0;
+        int.tryParse(await getProperty(name)) ?? 0;
     var frame = await prop('estimated-frame-number');
     if (frame == 0) {
       // Containers without a frame rate (Ogg): time × filter-chain fps.
-      final time = double.tryParse(await _native.getProperty('time-pos')) ?? 0;
-      final fps =
-          double.tryParse(await _native.getProperty('estimated-vf-fps')) ?? 0;
+      final time = double.tryParse(await getProperty('time-pos')) ?? 0;
+      final fps = double.tryParse(await getProperty('estimated-vf-fps')) ?? 0;
       frame = (time * fps).round();
     }
     final dropped =
@@ -1168,7 +1163,7 @@ class MpvBackend extends PlayerBackend {
       try {
         // `hwdec` is only a preference. `hwdec-current` reports what the
         // decoder actually selected, including a fallback to software.
-        final current = (await _native.getProperty('hwdec-current')).trim();
+        final current = (await getProperty('hwdec-current')).trim();
         if (current == 'no') {
           hardwareDecoding = false;
         } else if (current.isNotEmpty && current != 'auto') {
@@ -1189,7 +1184,10 @@ class MpvBackend extends PlayerBackend {
   }
 
   /// mpv property access for diagnostics and tests.
-  Future<String> getProperty(String name) => _native.getProperty(name);
+  // The iOS render worker can need Flutter's platform thread to deliver a
+  // frame while mpv prepares a property reply.
+  Future<String> getProperty(String name) =>
+      _native.getProperty(name, nonBlocking: Platform.isIOS);
   Future<void> setProperty(String name, String value) =>
       _native.setProperty(name, value);
 
@@ -1206,7 +1204,7 @@ class MpvBackend extends PlayerBackend {
       inverted ? 'add' : 'remove',
       inverted ? '$_inversionFilter:lavfi=[negate]' : _inversionFilter,
     ]);
-    final filters = await _native.getProperty('vf');
+    final filters = await getProperty('vf');
     _colorsInverted = filters.contains('$_inversionFilter:');
     if (_colorsInverted != inverted) {
       throw StateError('Could not change the mpv color inversion filter');

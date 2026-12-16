@@ -73,6 +73,21 @@ final class AppleHdrView: UIView, FlutterPlatformView {
 
   var renderPixelSize: CGSize { metalLayer?.drawableSize ?? .zero }
 
+  var canRender: Bool {
+    guard let window = window,
+          UIApplication.shared.applicationState != .background else {
+      return false
+    }
+    // A foreground scene can still be visible while inactive, including
+    // during launch. Returning before mpv renders leaves its VO waiting
+    // for a frame that will never be consumed.
+    if let scene = window.windowScene {
+      return scene.activationState == .foregroundActive ||
+        scene.activationState == .foregroundInactive
+    }
+    return true
+  }
+
   var headroom: Double {
     if #available(iOS 16.0, tvOS 16.0, *) {
       return Double(window?.screen.currentEDRHeadroom ?? 1)
@@ -81,8 +96,7 @@ final class AppleHdrView: UIView, FlutterPlatformView {
   }
 
   func present(_ frame: MTLTexture, completion: @escaping @Sendable () -> Void = {}) {
-    guard window != nil, bounds.width > 0, bounds.height > 0,
-          UIApplication.shared.applicationState == .active,
+    guard canRender, bounds.width > 0, bounds.height > 0,
           let drawable = metalLayer?.nextDrawable(),
           let command = commands.makeCommandBuffer() else { completion(); return }
     let pass = MTLRenderPassDescriptor()
@@ -134,7 +148,7 @@ final class AppleHdrTexture: NSObject, ResizableTextureProtocol, @unchecked Send
     contextLock.lock(); defer { contextLock.unlock() }
     return disposedFlag
   }
-  private var peak: Int = 0
+  private var peak = 203
   private let updateCallback: @Sendable () -> Void
 
   @MainActor
@@ -253,7 +267,7 @@ final class AppleHdrTexture: NSObject, ResizableTextureProtocol, @unchecked Send
     var visible = false
     var pixelSize = CGSize.zero
     DispatchQueue.main.sync {
-      visible = self.nativeView.window != nil && UIApplication.shared.applicationState == .active
+      visible = self.nativeView.canRender
       pixelSize = self.nativeView.renderPixelSize
       displayPeak = Int((203 * self.nativeView.headroom).rounded()).clamped(to: 203...10000)
     }
@@ -274,8 +288,13 @@ final class AppleHdrTexture: NSObject, ResizableTextureProtocol, @unchecked Send
     if pool != nil && shared == nil { return }
     if shared == nil && pendingFrames.wait(timeout: .now()) != .success { return }
     if displayPeak != peak {
-      mpv_set_property_string(handle, "target-peak", String(displayPeak))
-      peak = displayPeak
+      // Setting an mpv property synchronously here can wait for the same
+      // video output that is waiting for this render call.
+      let queued = String(displayPeak).withCString { string in
+        var value: UnsafePointer<CChar>? = string
+        return mpv_set_property_async(handle, 0, "target-peak", MPV_FORMAT_STRING, &value)
+      }
+      if queued >= 0 { peak = displayPeak }
     }
     var target = mpv_opengl_fbo(fbo: Int32(shared?.framebuffer ?? fbo), w: Int32(size.width), h: Int32(size.height), internal_format: Int32(GL_RGBA16F))
     withUnsafeMutablePointer(to: &target) { pointer in
