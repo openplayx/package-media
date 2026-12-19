@@ -14,6 +14,8 @@ final class AppleHdrView: UIView, FlutterPlatformView {
   let device: MTLDevice
   private let commands: MTLCommandQueue
   private let pipeline: MTLRenderPipelineState
+  private let frameCover = UIView()
+  private var frameGeneration = 0
   let targetTransfer = "linear"
   var transport = "float readback"
   var onResize: (() -> Void)?
@@ -59,6 +61,11 @@ final class AppleHdrView: UIView, FlutterPlatformView {
     metalLayer.wantsExtendedDynamicRangeContent = true
     metalLayer.isOpaque = true
     backgroundColor = .black
+    frameCover.backgroundColor = .black
+    frameCover.isUserInteractionEnabled = false
+    frameCover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    frameCover.frame = bounds
+    addSubview(frameCover)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is unsupported") }
@@ -95,6 +102,11 @@ final class AppleHdrView: UIView, FlutterPlatformView {
     return 1
   }
 
+  func clearFrame() {
+    frameGeneration += 1
+    frameCover.isHidden = false
+  }
+
   func present(_ frame: MTLTexture, completion: @escaping @Sendable () -> Void = {}) {
     guard canRender, bounds.width > 0, bounds.height > 0,
           let drawable = metalLayer?.nextDrawable(),
@@ -108,6 +120,19 @@ final class AppleHdrView: UIView, FlutterPlatformView {
     encoder.setFragmentTexture(frame, index: 0)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     encoder.endEncoding()
+    // The HDR renderer is only selected on physical devices. The simulator's
+    // SDK does not expose drawable presentation callbacks.
+    #if !targetEnvironment(simulator)
+    if !frameCover.isHidden, #available(iOS 10.3, *) {
+      let generation = frameGeneration
+      drawable.addPresentedHandler { [weak self] _ in
+        DispatchQueue.main.async { [weak self] in
+          guard let self = self, self.frameGeneration == generation else { return }
+          self.frameCover.isHidden = true
+        }
+      }
+    }
+    #endif
     command.present(drawable)
     command.addCompletedHandler { _ in completion() }
     command.commit()

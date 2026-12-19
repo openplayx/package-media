@@ -12,14 +12,13 @@ import 'hdr_policy.dart';
 import 'mpv_backend.dart';
 
 /// Select native HDR-capable output where the platform provides it. iOS/tvOS
-/// use their GLES/IOSurface bridge; Windows/Wayland use a native video window.
+/// use their GLES/IOSurface bridge, and Wayland uses a native video window.
+/// Windows renders through the Flutter texture to keep video with its controls.
 PlayerBackend createMpvBackend() => Platform.isMacOS
     ? MacOSMpvBackend()
     : MpvBackend(
         nativeDesktopWindow:
-            Platform.isWindows ||
-            (Platform.isLinux &&
-                Platform.environment['WAYLAND_DISPLAY'] != null),
+            Platform.isLinux && Platform.environment['WAYLAND_DISPLAY'] != null,
       );
 
 /// A single native Cocoa callback context is supported by the bundled mpv.

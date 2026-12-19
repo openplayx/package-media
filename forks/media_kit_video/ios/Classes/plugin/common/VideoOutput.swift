@@ -146,7 +146,27 @@ public class VideoOutput: NSObject, @unchecked Sendable {
     worker.enqueue {
       self.width = width
       self.height = height
+      if width == 0 || height == 0 {
+        self.clearFrame()
+        return
+      }
       self._updateCallback()
+    }
+  }
+
+  private func clearFrame() {
+    guard currentSize != .zero else { return }
+    currentSize = .zero
+    DispatchQueue.main.sync {
+      if let hdr = self.hdrTexture {
+        hdr.nativeView.clearFrame()
+      } else {
+        // Flutter can cache the last pixel buffer for a texture ID. Publish
+        // a fresh ID and force the next video to allocate new buffers.
+        let previousId = self.textureId
+        self.registerTextureId()
+        self.registry.unregisterTexture(previousId)
+      }
     }
   }
 

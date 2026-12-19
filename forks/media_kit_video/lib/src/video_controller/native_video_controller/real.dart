@@ -75,15 +75,15 @@ class NativeVideoController extends PlatformVideoController {
         height = configuration.height {
     videoParamsSubscription = player.stream.videoParams.listen(
       (event) => lock.synchronized(() async {
-        if ([0, null].contains(event.dw) || [0, null].contains(event.dh)) {
-          return;
-        }
-
-        final int handle = await player.handle;
-
         final int width;
         final int height;
-        if (event.rotate == 0 || event.rotate == 180) {
+        if ([0, null].contains(event.dw) || [0, null].contains(event.dh)) {
+          // Clear the retained iOS output on unload, even when the next
+          // video will have the same dimensions.
+          if (!Platform.isIOS || videoParamsWidth == null) return;
+          width = 0;
+          height = 0;
+        } else if (event.rotate == 0 || event.rotate == 180) {
           width = event.dw ?? 0;
           height = event.dh ?? 0;
         } else {
@@ -99,6 +99,7 @@ class NativeVideoController extends PlatformVideoController {
         videoParamsWidth = width;
         videoParamsHeight = height;
 
+        final int handle = await player.handle;
         await _channel.invokeMethod(
           'VideoOutputManager.SetSize',
           {
