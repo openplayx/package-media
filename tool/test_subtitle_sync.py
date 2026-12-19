@@ -324,11 +324,13 @@ def run_fingerprint(samples: list[dict], platform: str, engine: str, device: str
                ROOT / 'tool/build_mpv.sh']
     sources += sorted((ROOT / 'tool/patches').glob('mpv-*.patch'))
     sources += sorted((ROOT / 'tool/native').glob('*.h'))
-    sources += sorted((ROOT / 'forks/media_kit_video').glob('*/Classes/plugin/TextureHW.swift'))
-    sources += sorted((ROOT / 'forks/media_kit_video').glob('*/Headers/mpv/render.h'))
+    media_kit_video_root = ROOT.parent / 'package-media-kit-video'
+    sources += sorted(media_kit_video_root.glob('*/Classes/plugin/TextureHW.swift'))
+    sources += sorted(media_kit_video_root.glob('*/Headers/mpv/render.h'))
     for path in sources:
         if path.is_file():
-            digest.update(str(path.relative_to(ROOT)).encode('utf-8'))
+            rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path.relative_to(ROOT.parent)
+            digest.update(str(rel).encode('utf-8'))
             digest.update(path.read_bytes())
     return digest.hexdigest()
 

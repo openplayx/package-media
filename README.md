@@ -28,13 +28,13 @@ replaced by `libs/media_kit_libs_<platform>_video`.
 | Linux (x86_64, arm64) | `tool/build_mpv.sh linux-<arch>` (CMake) | `libs/media_kit_libs_linux` | integration_test under Xvfb (`tool/linux/run.sh`) |
 | Windows (x86_64) | `tool/build_mpv.sh windows-x86_64` (MSYS2, MinGW-w64; CI before `flutter build`) | `libs/media_kit_libs_windows_video` (stub without a libmpv build) | integration_test (key samples on the Windows CI) |
 
-media_kit and media_kit_video are forked in `forks/` (MIT, see
-`forks/*/OPENPLAYX.md`): Apple TV support (Dart checks and a `tvos/` video
-plugin ported from iOS), iOS 15+ AVKit Picture-in-Picture output with native
-forward/backward skip controls for seekable video, macOS
-`MPV_RENDER_PARAM_ADVANCED_CONTROL` texture updates, and dropping
-`wakelock_plus` (no Apple TV implementation; the app keeps the screen on
-during playback).
+media_kit and media_kit_video live in sibling checkouts `../package-media-kit`
+and `../package-media-kit-video` (MIT, see `OPENPLAYX.md` in each): Apple TV
+support (Dart checks and a `tvos/` video plugin ported from iOS), iOS 15+ AVKit
+Picture-in-Picture output with native forward/backward skip controls for
+seekable video, macOS `MPV_RENDER_PARAM_ADVANCED_CONTROL` texture updates, and
+dropping `wakelock_plus` (no Apple TV implementation; the app keeps the screen
+on during playback).
 
 ## Engine routing
 
@@ -73,7 +73,6 @@ table and the available engines are constructor parameters. Unit tests:
 | `tool/make_mpv_frameworks.sh`, `tool/ensure_mpv_apple.sh` | Universal `Mpv.xcframework` whose FFmpeg references point at package-ffmpeg's frameworks |
 | `tool/patches/` | Source patches applied to mpv |
 | `libs/media_kit_libs_*` | Replacement native library packages for macOS, iOS, tvOS, Android, Linux, and Windows |
-| `forks/` | Local forks of `media_kit` and `media_kit_video` (see `forks/*/OPENPLAYX.md`) |
 | `formats/` | Sample manifest, unified cross-platform regression baseline (`material-tests.json`, `MATERIAL_TESTS*.md`), and test documentation |
 | `example/` | Host app for the playback tests |
 | `tool/test_materials.sh` | Unified cross-platform material regression gate (405 unique cases via `auto` router) |
@@ -81,7 +80,8 @@ table and the available engines are constructor parameters. Unit tests:
 
 ## Requirements
 
-Sibling checkouts `../ffmpeg-package` (package-ffmpeg) and `../package-libvlc`;
+Sibling checkouts `../ffmpeg-package` (package-ffmpeg), `../package-libvlc`,
+`../package-media-kit`, and `../package-media-kit-video`;
 meson, ninja, pkg-config, cmake, python3; Xcode (Apple), `ANDROID_NDK_HOME`
 (Android); Linux builds run on a matching Linux host or in `tool/linux/run.sh`
 (Docker, Ubuntu 24.04 with the desktop libraries libmpv links: Fontconfig,

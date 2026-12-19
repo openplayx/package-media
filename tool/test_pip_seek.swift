@@ -1,5 +1,5 @@
 // Run from package-media:
-// swiftc forks/media_kit_video/ios/Classes/plugin/PictureInPictureSeek.swift \
+// swiftc ../package-media-kit-video/ios/Classes/plugin/PictureInPictureSeek.swift \
 //   tool/test_pip_seek.swift -o /tmp/opx-pip-seek-test && /tmp/opx-pip-seek-test
 @main
 struct PictureInPictureSeekTests {

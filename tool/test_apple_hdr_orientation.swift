@@ -10,7 +10,7 @@ import Metal
 struct AppleHdrOrientationTest {
   static func main() throws {
     let path = CommandLine.arguments.count > 1 ? CommandLine.arguments[1]
-      : "forks/media_kit_video/ios/Classes/plugin/AppleHdrOutput.swift"
+      : "../package-media-kit-video/ios/Classes/plugin/AppleHdrOutput.swift"
     let source = try String(contentsOfFile: path, encoding: .utf8)
     let shader = source.components(separatedBy: "let shader = \"\"\"")[1]
       .components(separatedBy: "\"\"\"")[0]

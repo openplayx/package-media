@@ -23,7 +23,7 @@ OpenPlayX App ─ openplayx_media ─ RoutedPlayerBackend（EngineRouter）
 | Linux（x86_64、arm64） | `tool/build_mpv.sh linux-<架构>`（CMake 调用） | `libs/media_kit_libs_linux` | Xvfb 下的 integration_test（`tool/linux/run.sh`） |
 | Windows（x86_64） | `tool/build_mpv.sh windows-x86_64`（MSYS2、MinGW-w64；CI 在 `flutter build` 前编译） | `libs/media_kit_libs_windows_video`（没有 libmpv 时为空实现） | integration_test（Windows CI 上的关键样本） |
 
-media_kit 和 media_kit_video 在 `forks/` 下各有一份副本（MIT，见 `forks/*/OPENPLAYX.md`）：增加 Apple TV 支持（Dart 层判断，以及从 iOS 移植的 `tvos/` 视频插件）、iOS 15+ AVKit 画中画输出（可跳转视频支持原生快退／快进按钮）、macOS `MPV_RENDER_PARAM_ADVANCED_CONTROL` 纹理更新，并去掉没有 Apple TV 实现的 `wakelock_plus`（播放时保持屏幕常亮由 App 负责）。
+media_kit 和 media_kit_video 已拆分到同级仓库 `../package-media-kit` 和 `../package-media-kit-video`（MIT，见各自的 `OPENPLAYX.md`）：增加 Apple TV 支持（Dart 层判断，以及从 iOS 移植的 `tvos/` 视频插件）、iOS 15+ AVKit 画中画输出（可跳转视频支持原生快退／快进按钮）、macOS `MPV_RENDER_PARAM_ADVANCED_CONTROL` 纹理更新，并去掉没有 Apple TV 实现的 `wakelock_plus`（播放时保持屏幕常亮由 App 负责）。
 
 ## 引擎路由
 
@@ -46,7 +46,6 @@ player.engine;                              // MediaEngine.vlc
 | `tool/make_mpv_frameworks.sh`、`tool/ensure_mpv_apple.sh` | 生成通用 `Mpv.xcframework`，FFmpeg 引用指向 package-ffmpeg 的框架 |
 | `tool/patches/` | 应用到 mpv 源码的补丁 |
 | `libs/media_kit_libs_*` | 替换 media_kit 的各平台原生库包（macOS、iOS、tvOS、Android、Linux、Windows） |
-| `forks/` | `media_kit` 和 `media_kit_video` 的本地分支（见 `forks/*/OPENPLAYX.md`） |
 | `formats/` | 样本清单、跨平台统一回归基线（`material-tests.json`、`MATERIAL_TESTS*.md`）与测试说明 |
 | `example/` | 播放测试的宿主 App |
 | `tool/test_materials.sh` | 统一的跨平台素材回归门禁入口（405 项唯一素材，走 `auto` 路由） |
@@ -54,7 +53,7 @@ player.engine;                              // MediaEngine.vlc
 
 ## 环境要求
 
-同级目录需要有 `../ffmpeg-package`（package-ffmpeg）和 `../package-libvlc`；需要 meson、ninja、pkg-config、cmake、python3；Apple 平台需要 Xcode，Android 需要 `ANDROID_NDK_HOME`；Linux 在同架构的 Linux 主机上编译，或使用 `tool/linux/run.sh`（Docker，Ubuntu 24.04，带 libmpv 动态链接的系统库：Fontconfig、EGL、PulseAudio、ALSA）。tvOS 使用 `../.toolchains/flutter-tvos` 中固定版本的 flutter-tvos（`FLUTTER_TVOS_BIN`）。首次构建会编译 FFmpeg 和 libmpv（每个架构几分钟），之后按指纹缓存。
+同级目录需要有 `../ffmpeg-package`（package-ffmpeg）、`../package-libvlc`、`../package-media-kit` 和 `../package-media-kit-video`；需要 meson、ninja、pkg-config、cmake、python3；Apple 平台需要 Xcode，Android 需要 `ANDROID_NDK_HOME`；Linux 在同架构的 Linux 主机上编译，或使用 `tool/linux/run.sh`（Docker，Ubuntu 24.04，带 libmpv 动态链接的系统库：Fontconfig、EGL、PulseAudio、ALSA）。tvOS 使用 `../.toolchains/flutter-tvos` 中固定版本的 flutter-tvos（`FLUTTER_TVOS_BIN`）。首次构建会编译 FFmpeg 和 libmpv（每个架构几分钟），之后按指纹缓存。
 
 ## 文件格式播放测试
 

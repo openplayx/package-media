@@ -25,7 +25,7 @@ class AppleHdrOrientationTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
 
     def test_original_vertical_flip_is_detected_on_gpu(self):
-        source = self.root/'forks/media_kit_video/ios/Classes/plugin/AppleHdrOutput.swift'
+        source = self.root.parent/'package-media-kit-video/ios/Classes/plugin/AppleHdrOutput.swift'
         text = source.read_text()
         self.assertIn('float2(p.x, 1.0 - p.y)', text)
         mutant = Path(self.temp.name)/'original-flip.swift'

@@ -18,11 +18,12 @@ dependencies:
     path: ../ffmpeg-package
   # libmpv engine: media_kit's Dart API and video widget. Its native
   # libraries are this repository's builds (libs/), not media_kit's.
-  # Forks with Apple TV support (forks/*/OPENPLAYX.md).
+  # Sibling checkouts of openplayx/package-media-kit and
+  # openplayx/package-media-kit-video.
   media_kit:
-    path: forks/media_kit
+    path: ../package-media-kit
   media_kit_video:
-    path: forks/media_kit_video
+    path: ../package-media-kit-video
   media_kit_libs_macos_video:
     path: libs/media_kit_libs_macos_video
   media_kit_libs_ios_video:

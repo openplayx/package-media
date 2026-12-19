@@ -11,7 +11,7 @@ class TvOSHdrOrientationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parent.parent
-        cls.source = cls.root/'forks/media_kit_video/tvos/Classes/plugin/AppleHdrFrameImage.swift'
+        cls.source = cls.root.parent/'package-media-kit-video/tvos/Classes/plugin/AppleHdrFrameImage.swift'
         cls.temp = tempfile.TemporaryDirectory(prefix='opx-tvos-orientation-')
 
     @classmethod

@@ -213,7 +213,7 @@ packages:
   media_kit:
     dependency: transitive
     description:
-      path: "../forks/media_kit"
+      path: "../../package-media-kit"
       relative: true
     source: path
     version: "1.2.6"
@@ -262,7 +262,7 @@ packages:
   media_kit_video:
     dependency: transitive
     description:
-      path: "../forks/media_kit_video"
+      path: "../../package-media-kit-video"
       relative: true
     source: path
     version: "2.0.1"
