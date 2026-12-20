@@ -278,6 +278,9 @@ class MacOSMpvBackend extends PlayerBackend {
   Future<PlayerStats?> getStats() =>
       _inner?.getStats() ?? Future<PlayerStats?>.value();
 
+  /// mpv property access for diagnostics and tests.
+  Future<String> getProperty(String name) => _active.getProperty(name);
+
   bool get colorsInverted => _inner?.colorsInverted ?? false;
 
   Future<void> setColorsInverted(bool inverted) =>
