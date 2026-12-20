@@ -129,7 +129,7 @@ case "$target" in
       windres_bin=x86_64-w64-mingw32-windres
       dlltool_bin=x86_64-w64-mingw32-dlltool
       pkgconf_bin=pkg-config; objdump_bin=x86_64-w64-mingw32-objdump
-      mingw_cc=x86_64-w64-mingw32-gcc
+      mingw_cc=x86_64-w64-mingw32-gcc; objcopy_bin=x86_64-w64-mingw32-objcopy
     else
       # Native MinGW-w64 tools see Windows paths only: every path meson, gcc or
       # pkgconf gets is converted, and pkgconf derives prefixes from the .pc
@@ -139,9 +139,10 @@ case "$target" in
       ar="$(win "$(command -v ar)")"; strip_tool="$(win "$(command -v strip)")"
       windres_bin=""
       pkgconf_bin="$(win "$(command -v pkgconf)")"; objdump_bin=objdump
-      mingw_cc=gcc
+      mingw_cc=gcc; objcopy_bin=objcopy
     fi
-    flags=""
+    # DWARF for crash reports; split from the shipped DLL after install.
+    flags="-g"
     # One DLL without libgcc/libstdc++/winpthread DLLs (as package-ffmpeg's).
     # Not a global -static: it would take MSYS2's static FFmpeg archives for
     # -lavcodec instead of package-ffmpeg's DLL import libraries. Static
@@ -151,7 +152,7 @@ case "$target" in
     mkdir -p "$runtime"
     for lib in winpthread stdc++; do cp "$("$mingw_cc" -print-file-name=lib$lib.a)" "$runtime/"; done
     cp "$runtime/libwinpthread.a" "$runtime/libpthread.a"
-    link_flags="-L$(win "$runtime") -static-libgcc -static-libstdc++ -lstdc++"
+    link_flags="-L$(win "$runtime") -static-libgcc -static-libstdc++ -lstdc++ -Wl,--build-id"
     system=windows; cpu=x86_64; family=x86_64
     libass_options=(-Dfontconfig=disabled -Ddirectwrite=enabled)
     # Render API over the app's OpenGL (ANGLE in media_kit_video); WASAPI.
@@ -429,6 +430,12 @@ if ! { meson setup "$(tp "$mpv_build")" "$(tp "$mpv_src")" --cross-file "$(tp "$
   tail -40 "$mpv_build.log" >&2; exit 1
 fi
 if [[ "$target" = windows-* ]]; then
+  # Both files keep the debug ID (--build-id) that crash reports match.
+  dll="$prefix/bin/libmpv-2.dll"
+  mkdir -p "$prefix/debug"
+  "$objcopy_bin" --only-keep-debug "$dll" "$prefix/debug/libmpv-2.dll.debug"
+  "$strip_tool" "$dll"
+  "$objdump_bin" -h "$dll" | grep '\.buildid' >/dev/null || { echo 'libmpv-2.dll has no debug ID' >&2; exit 1; }
   # The layout media_kit_video expects (libs/media_kit_libs_windows_video
   # copies it to <build>/libmpv): flat headers, import library, DLL.
   rm -rf "$prefix/media_kit" && mkdir -p "$prefix/media_kit/include"
