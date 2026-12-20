@@ -21,6 +21,7 @@ import 'hdr_policy.dart';
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'software_decoding_reason.dart';
 import 'tvos.dart';
 import 'experimental/macos_hdr_surface.dart';
 import 'pgs_mks.dart';
@@ -63,7 +64,8 @@ class MpvBackend extends PlayerBackend {
     _player = Player(
       configuration: PlayerConfiguration(
         // Errors and progress come from the streams below.
-        logLevel: MPVLogLevel.warn,
+        // Verbose, as only these messages tell why decoding is in software.
+        logLevel: MPVLogLevel.v,
         libass: experimentalMacOSSurface != null || nativeDesktopWindow,
         vo: nativeDesktopWindow
             ? 'gpu-next'
@@ -138,6 +140,9 @@ class MpvBackend extends PlayerBackend {
           }),
         );
       }),
+      _player.stream.log.listen(
+        (log) => _softwareReason.add(log.prefix, log.text),
+      ),
       _player.stream.error.listen((message) {
         // Decoder log errors can recover (e.g. AC3 after a DVD cell seek).
         // Our media_kit fork reports fatal MPV_EVENT_END_FILE errors with
@@ -160,6 +165,7 @@ class MpvBackend extends PlayerBackend {
   );
   PlayerVideoOutput _videoOutput = const PlayerVideoOutput();
   bool _outputBusy = false;
+  final _softwareReason = SoftwareDecodingReason();
 
   Future<void> _sampleVideoOutput() async {
     if (_disposed ||
@@ -634,6 +640,7 @@ class MpvBackend extends PlayerBackend {
   Future<void> open(Uri uri) async {
     _videoOutput = const PlayerVideoOutput();
     await _ready;
+    _softwareReason.reset();
     final session = ++_session;
     _readSpeedMBps = null;
     _opened = true;
@@ -1177,6 +1184,9 @@ class MpvBackend extends PlayerBackend {
     return PlayerStats(
       hardwareDecoding: hardwareDecoding,
       hardwareDecoder: hardwareDecoder,
+      softwareDecodingReason: hardwareDecoding == false
+          ? _softwareReason.value
+          : null,
       decodedVideo: frame + dropped,
       displayedPictures: frame,
       lostPictures: dropped,
