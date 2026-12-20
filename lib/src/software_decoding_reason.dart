@@ -5,17 +5,26 @@
 /// `get_format`; unknown wording ends as `unknown`, not as a wrong reason.
 class SoftwareDecodingReason {
   bool _opened = false, _looked = false, _tried = false;
-  String? _failure;
+  // The first failure of the hwdec being looked at, and the one kept from the
+  // hwdecs looked at before it.
+  String? _attempt, _failure;
 
   /// Forgets the previous media.
   void reset() {
     _opened = _looked = _tried = false;
-    _failure = null;
+    _attempt = _failure = null;
   }
 
   void add(String prefix, String text) {
     if (prefix == 'ffmpeg/video') {
-      if (_tried && text.contains('Failed setup for format')) {
+      if (!_tried) return;
+      if (text.contains("doesn't support hardware accelerated") ||
+          text.contains('No decoder device for codec found')) {
+        // FFmpeg's D3D11VA/DXVA2 and other hwaccels: the GPU has no decoder
+        // for this codec or profile, the reason behind the setup error.
+        _attempt = 'format_unsupported';
+        _failure = _attempt;
+      } else if (text.contains('Failed setup for format')) {
         _fail('init_failed');
       }
       return;
@@ -25,12 +34,16 @@ class SoftwareDecodingReason {
       reset();
       _opened = true;
     } else if (text.startsWith('Looking at hwdec')) {
+      // mpv falls back after the last hwdec it looked at, so that one's
+      // failure is the cause. On Windows the embedded player always fails
+      // `d3d11va` (no device from the VO) before trying `d3d11va-copy`.
       _looked = true;
+      _attempt = null;
     } else if (text.startsWith('Trying hardware decoding')) {
       _tried = true;
     } else if (text.startsWith('Using hardware decoding')) {
       // Only what goes wrong from here on explains a later fallback.
-      _failure = null;
+      _attempt = _failure = null;
     } else if (text.startsWith('No hardware decoding requested')) {
       _fail('disabled');
     } else if (text.contains('is not on whitelist')) {
@@ -53,8 +66,13 @@ class SoftwareDecodingReason {
     }
   }
 
-  /// The first failure is the cause; what follows are its consequences.
-  void _fail(String reason) => _failure ??= reason;
+  /// Within one hwdec the first failure is the cause; what follows are its
+  /// consequences. A failing later hwdec replaces an earlier one's cause.
+  void _fail(String reason) {
+    if (_attempt != null) return;
+    _attempt = reason;
+    _failure = reason;
+  }
 
   /// Meaningful only while mpv reports software decoding.
   String get value =>

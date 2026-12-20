@@ -71,6 +71,67 @@ void main() {
     );
   });
 
+  // Logged by the Windows libmpv 1.0.10 ships, embedded (no VO device).
+  const windowsAv1 = [
+    'Opening decoder libdav1d',
+    'Looking at hwdec av1-d3d11va...',
+    'Could not create device.',
+    'Looking at hwdec av1-d3d11va-copy...',
+    'Trying hardware decoding via av1-d3d11va-copy.',
+    "Using underlying hw-decoder 'av1'",
+    "Requesting pixfmt 'd3d11' from decoder.",
+  ];
+
+  test('the last hwdec looked at explains the fallback', () {
+    // A GPU without AV1 decoding: not the d3d11va device mpv cannot borrow.
+    expect(
+      reason([
+        ...windowsAv1,
+        'ffmpeg: av1: Failed setup for format d3d11: '
+            'hwaccel initialisation returned error.',
+        "Requesting pixfmt '-' from decoder.",
+        "ffmpeg: av1: Your platform doesn't support hardware accelerated "
+            'AV1 decoding.',
+        'ffmpeg: av1: Failed to get pixel format.',
+        'Error while decoding frame (hardware decoding)!',
+        'Attempting next decoding method after failure of av1-d3d11va-copy.',
+        'Using software decoding.',
+      ]),
+      'format_unsupported',
+    );
+    expect(
+      reason([
+        ...windowsAv1,
+        'ffmpeg: av1: No decoder device for codec found',
+        'ffmpeg: av1: Failed setup for format d3d11: '
+            'hwaccel initialisation returned error.',
+        'Using software decoding.',
+      ]),
+      'format_unsupported',
+    );
+    expect(
+      reason([
+        ...windowsAv1,
+        'ffmpeg: av1: Failed setup for format d3d11: '
+            'hwaccel initialisation returned error.',
+        'Using software decoding.',
+      ]),
+      'init_failed',
+    );
+    // Only when no later hwdec got further does the device stay the cause.
+    expect(
+      reason([
+        'Opening decoder h264',
+        'Looking at hwdec h264-d3d11va...',
+        'Could not create device.',
+        'Looking at hwdec h264-d3d11va-copy...',
+        'Could not create device.',
+        'Using software decoding.',
+      ]),
+      'device_unavailable',
+    );
+  });
+
   test('a fallback during playback is not blamed on an earlier attempt', () {
     expect(
       reason([
