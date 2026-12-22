@@ -1112,14 +1112,29 @@ class MpvBackend extends PlayerBackend {
   Future<void> setSubtitleDelay(Duration delay) =>
       _native.setProperty('sub-delay', (delay.inMicroseconds / 1e6).toString());
 
+  /// Exact seeks in 4K AV1 take 2 to 3 seconds on phones.
+  static const _snapshotWait = Duration(seconds: 5);
+
   @override
   Future<Uint8List> takeSnapshot({bool includeSubtitles = false}) async {
-    final png = await _player.screenshot(
-      format: 'image/png',
-      includeLibassSubtitles: includeSubtitles,
-    );
-    if (png == null) throw StateError('No video frame to snapshot');
-    return png;
+    // mpv holds no frame while it seeks or gets a new video output, as Android
+    // does shortly after opening: wait for the picture to come back.
+    final waited = Stopwatch()..start();
+    final session = _session;
+    while (true) {
+      final png = await _player.screenshot(
+        format: 'image/png',
+        includeLibassSubtitles: includeSubtitles,
+      );
+      if (png != null) return png;
+      if (value.videoSize == null || waited.elapsed >= _snapshotWait) {
+        throw StateError('No video frame to snapshot');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      if (_disposed || session != _session) {
+        throw StateError('Media closed before the snapshot');
+      }
+    }
   }
 
   @override
