@@ -67,3 +67,80 @@
      }
  
      if (!eglMakeCurrent(p->egl_display, p->egl_surface, p->egl_surface,
+--- a/video/out/gpu/hwdec.h
++++ b/video/out/gpu/hwdec.h
+@@ -71,6 +71,11 @@ struct ra_hwdec_mapper {
+     // The common code won't mess with these, so you can e.g. set them in the
+     // .init() callback.
+     struct ra_tex *tex[4];
++
++    // Size of the picture inside tex[0], starting at its first texel, if the
++    // buffer is padded at the right or bottom. 0 means the whole texture. May
++    // change with every mapped frame.
++    int visible_w, visible_h;
+ };
+ 
+ // This can be used to map frames of a specific hw format as GL textures.
+--- a/video/out/gpu/video.c
++++ b/video/out/gpu/video.c
+@@ -3884,8 +3884,10 @@ static bool pass_upload_image(struct gl_video *p, struct mp_image *mpi, uint64_t
+             struct ra_tex **tex = p->hwdec_mapper->tex;
+             for (int n = 0; n < p->plane_count; n++) {
+                 vimg->planes[n] = (struct texplane){
+-                    .w = tex[n]->params.w,
+-                    .h = tex[n]->params.h,
++                    .w = n == 0 && p->hwdec_mapper->visible_w
++                       ? p->hwdec_mapper->visible_w : tex[n]->params.w,
++                    .h = n == 0 && p->hwdec_mapper->visible_h
++                       ? p->hwdec_mapper->visible_h : tex[n]->params.h,
+                     .tex = tex[n],
+                     .flipped = p->image_params.vflip,
+                 };
+--- a/video/out/hwdec/hwdec_aimagereader.c
++++ b/video/out/hwdec/hwdec_aimagereader.c
+@@ -51,6 +51,7 @@ struct priv_owner {
+     media_status_t (*AImageReader_acquireLatestImage)(AImageReader *, AImage **);
+     void (*AImageReader_delete)(AImageReader *);
+     media_status_t (*AImage_getHardwareBuffer)(const AImage *, AHardwareBuffer **);
++    media_status_t (*AImage_getCropRect)(const AImage *, AImageCropRect *);
+     void (*AImage_delete)(AImage *);
+     void (*AHardwareBuffer_describe)(const AHardwareBuffer *, AHardwareBuffer_Desc *);
+     jobject (*ANativeWindow_toSurface)(JNIEnv *, ANativeWindow *);
+@@ -82,6 +83,7 @@ static const struct { const char *symbol; int offset; } lib_functions[] = {
+     { "AImageReader_acquireLatestImage", offsetof(struct priv_owner, AImageReader_acquireLatestImage) },
+     { "AImageReader_delete", offsetof(struct priv_owner, AImageReader_delete) },
+     { "AImage_getHardwareBuffer", offsetof(struct priv_owner, AImage_getHardwareBuffer) },
++    { "AImage_getCropRect", offsetof(struct priv_owner, AImage_getCropRect) },
+     { "AImage_delete", offsetof(struct priv_owner, AImage_delete) },
+     { "AHardwareBuffer_describe", offsetof(struct priv_owner, AHardwareBuffer_describe) },
+     { "ANativeWindow_toSurface", offsetof(struct priv_owner, ANativeWindow_toSurface) },
+@@ -392,6 +394,29 @@ static int mapper_map(struct ra_hwdec_mapper *mapper)
+         mapper->tex[0]->params.h = d.height;
+     }
+ 
++    // Decoders may align the buffer (e.g. 1080 lines to 1088) and mark the
++    // picture inside it with a crop rectangle. Drawing the whole buffer would
++    // show the padding and squeeze the picture. Like SurfaceTexture, leave out
++    // the last line/column next to the padding: sampling the subsampled chroma
++    // there would blend the padding in.
++    int visible_w = 0, visible_h = 0;
++    AImageCropRect crop = {0};
++    if (o->AImage_getCropRect(p->image, &crop) == AMEDIA_OK &&
++        crop.left == 0 && crop.top == 0 && crop.right > 1 && crop.bottom > 1)
++    {
++        if (crop.right < d.width)
++            visible_w = crop.right - 1;
++        if (crop.bottom < d.height)
++            visible_h = crop.bottom - 1;
++    }
++    if (mapper->visible_w != visible_w || mapper->visible_h != visible_h) {
++        MP_VERBOSE(p, "Picture in the %dx%d buffer: %d,%d-%d,%d\n",
++                   (int)d.width, (int)d.height, crop.left, crop.top,
++                   crop.right, crop.bottom);
++        mapper->visible_w = visible_w;
++        mapper->visible_h = visible_h;
++    }
++
+     EGLClientBuffer buf = p->GetNativeClientBufferANDROID(hwbuf);
+     if (!buf)
+         return -1;
