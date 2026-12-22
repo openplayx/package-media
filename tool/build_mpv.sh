@@ -337,6 +337,16 @@ PY
     -Dfreetype=disabled -Dfontconfig=disabled -Dlibxml2=disabled
   disc_options=(-Dlibbluray=enabled -Ddvdnav=enabled -Ddvda=disabled)
 ;; esac
+# opx:windows-only-begin (not part of other targets' SDK recipe, see build's sdk.py)
+if [[ "$target" = windows-* ]]; then
+  meson_build libdvdread "$(fetch libdvdread)" -Dlibdvdcss=disabled -Denable_docs=false
+  meson_build libdvdnav "$(fetch libdvdnav)" -Denable_docs=false -Denable_examples=false
+  meson_build libbluray "$(fetch libbluray)" -Denable_tools=false -Dbdj_jar=disabled \
+    -Dfreetype=disabled -Dfontconfig=disabled -Dlibxml2=disabled
+  # Given after platform_options, so these replace its disabled values.
+  disc_options=(-Dlibbluray=enabled -Ddvdnav=enabled -Ddvda=disabled)
+fi
+# opx:windows-only-end
 
 placebo="$(fetch libplacebo)"
 # The release archive lacks libplacebo's git submodules; Vulkan headers are
