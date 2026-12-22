@@ -78,5 +78,12 @@ void main() {
       }, 'gpu')['hdrSignalled'],
       isTrue,
     );
+    expect(
+      HdrPolicy.androidStatus(status, {
+        'gamma': 'pq',
+        'primaries': 'bt.2020',
+      }, 'gpu-next')['hdrSignalled'],
+      isTrue,
+    );
   });
 }

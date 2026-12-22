@@ -21,7 +21,7 @@ abstract final class HdrPolicy {
   /// Some Android producers return UNKNOWN from the native-window default
   /// dataspace query even while queued buffers carry PQ (verified with
   /// SurfaceFlinger on Pixel 9). Our patched EGL context rejects a non-PQ or
-  /// <10-bit swapchain. Couple that contract to a live gpu/PQ output target;
+  /// <10-bit swapchain. Couple that contract to a live gpu or gpu-next PQ output target;
   /// never infer it from the source's transfer function.
   static Map<String, dynamic> androidStatus(
     Map<String, dynamic> status,
@@ -32,12 +32,12 @@ abstract final class HdrPolicy {
     if (status['eglPqRequired'] == true &&
         status['attachedToWindow'] == true &&
         status['tenBit'] == true &&
-        vo == 'gpu' &&
+        (vo == 'gpu' || vo == 'gpu-next') &&
         target['gamma'] == 'pq' &&
         target['primaries'] == 'bt.2020') ...{
       'hdrSignalled': true,
       'signalVerification':
-          'Validated PQ EGL swapchain with active gpu PQ target',
+          'Validated PQ EGL swapchain with active $vo PQ target',
     },
   };
 
