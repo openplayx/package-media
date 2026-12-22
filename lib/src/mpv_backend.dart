@@ -29,6 +29,7 @@ import 'ttml_subtitle.dart';
 import 'gc_audio.dart';
 import 'nmf_audio.dart';
 import 'protected_audio.dart';
+import 'dvd_scrambling.dart';
 
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:openplayx_playback/playback.dart';
@@ -777,6 +778,19 @@ class MpvBackend extends PlayerBackend {
       }
     } else {
       location = target.toString();
+    }
+    // libmpv has no CSS support and would play a scrambled DVD as garbage
+    // instead of failing. Report the failure so the router tries libVLC.
+    const dvdPrefix = 'dvd://longest/';
+    if (Platform.isWindows &&
+        location.startsWith(dvdPrefix) &&
+        await isScrambledDvd(location.substring(dvdPrefix.length))) {
+      if (_disposed || session != _session) return;
+      await _player.stop();
+      if (_disposed || session != _session) return;
+      _error = true;
+      _sync();
+      return;
     }
     await _player.open(Media(location));
     _sync();

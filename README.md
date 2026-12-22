@@ -178,9 +178,10 @@ selects disc tests. Reports and snapshots go to `build/formats/advanced-*`.
 Dolby Vision colour checks use the matching official Jellyfin SDR pattern,
 so successful decoding alone does not pass a visibly colour-shifted profile.
 
-macOS/Linux builds statically include pinned libbluray 1.5.0 (with libudfread),
+macOS/Linux/Windows builds statically include pinned libbluray 1.5.0 (with libudfread),
 libdvdread 7.1.1 and libdvdnav 7.0.0 for unencrypted local main-title playback.
-BD-J menus and decryption libraries are not bundled. Linux runtime and other
+BD-J menus and decryption libraries are not bundled. On Windows a CSS-scrambled
+DVD is reported as failed, so the router tries libVLC. Linux runtime and other
 platforms need their own verification. Sources/checksums are in
 `tool/mpv-deps.tsv`; license texts are in `LICENSES/`.
 
