@@ -1,0 +1,91 @@
+diff --git a/video/mp_image.c b/video/mp_image.c
+index a90c127..4ecdd63 100644
+--- a/video/mp_image.c
++++ b/video/mp_image.c
+@@ -305,6 +305,15 @@ int mp_image_approx_byte_size(struct mp_image *img)
+             total += buf->size;
+     }
+ 
++    // The buffer of a VideoToolbox frame is only a reference. Count the picture,
++    // or queues limited by size hold a gigabyte of 4K frames.
++    if (img->imgfmt == IMGFMT_VIDEOTOOLBOX && img->params.hw_subfmt) {
++        struct mp_imgfmt_desc desc = mp_imgfmt_get_desc(img->params.hw_subfmt);
++        for (int n = 0; n < desc.num_planes; n++)
++            total += (int64_t)img->w * img->h * desc.bpp[n] / 8 >>
++                     (desc.xs[n] + desc.ys[n]);
++    }
++
+     return total;
+ }
+ 
+diff --git a/video/out/gpu/video_shaders.c b/video/out/gpu/video_shaders.c
+index b96bb97..7ea2008 100644
+--- a/video/out/gpu/video_shaders.c
++++ b/video/out/gpu/video_shaders.c
+@@ -830,7 +830,7 @@ static void pass_tone_map(struct gl_shader_cache *sc,
+     GLSLF("float coeff = max(sig[sig_idx] - %f, 1e-6) / \n"
+           "              max(sig[sig_idx], 1.0);        \n"
+           "coeff = %f * pow(coeff / %f, %f);            \n"
+-          "color.rgb *= sig[sig_idx] / sig_orig;        \n"
++          "color.rgb *= sig[sig_idx] / max(sig_orig, 1e-6);        \n"
+           "color.rgb = mix(color.rgb, %f * sig, coeff); \n",
+           0.18 / dst_scale, 0.90, dst_scale, 0.20, dst_scale);
+ }
+diff --git a/video/out/hwdec/hwdec_ios_gl.m b/video/out/hwdec/hwdec_ios_gl.m
+index 531d465..1a1b3c9 100644
+--- a/video/out/hwdec/hwdec_ios_gl.m
++++ b/video/out/hwdec/hwdec_ios_gl.m
+@@ -90,7 +90,10 @@ static int mapper_init(struct ra_hwdec_mapper *mapper)
+ 
+     for (int n = 0; n < p->desc.num_planes; n++) {
+         p->desc.planes[n] = find_la_variant(mapper->ra, p->desc.planes[n]);
+-        if (!p->desc.planes[n] || p->desc.planes[n]->ctype != RA_CTYPE_UNORM) {
++        // GLES has no 16 bit UNORM textures. The renderer samples 10 bit planes
++        // as integers instead, like the ones it uploads.
++        if (!p->desc.planes[n] || (p->desc.planes[n]->ctype != RA_CTYPE_UNORM &&
++                                   p->desc.planes[n]->ctype != RA_CTYPE_UINT)) {
+             MP_ERR(mapper, "Format unsupported.\n");
+             return -1;
+         }
+@@ -166,9 +169,12 @@ static int mapper_map(struct ra_hwdec_mapper *mapper)
+             return -1;
+         }
+ 
++        // Integer textures cannot be filtered, and are incomplete if asked to.
++        bool linear = fmt->ctype != RA_CTYPE_UINT;
++        GLint filter = linear ? GL_LINEAR : GL_NEAREST;
+         gl->BindTexture(GL_TEXTURE_2D, CVOpenGLESTextureGetName(p->gl_planes[i]));
+-        gl->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+-        gl->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++        gl->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
++        gl->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+         gl->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+         gl->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+         gl->BindTexture(GL_TEXTURE_2D, 0);
+@@ -180,7 +186,7 @@ static int mapper_map(struct ra_hwdec_mapper *mapper)
+             .d = 1,
+             .format = fmt,
+             .render_src = true,
+-            .src_linear = true,
++            .src_linear = linear,
+         };
+ 
+         mapper->tex[i] = ra_create_wrapped_tex(
+diff --git a/video/out/vo.c b/video/out/vo.c
+index 5ca16ce..8e31317 100644
+--- a/video/out/vo.c
++++ b/video/out/vo.c
+@@ -1269,9 +1269,10 @@ static bool render_frame(struct vo *vo)
+     in->dropped_frame &= !frame->display_synced;
+     in->dropped_frame &= !(vo->driver->caps & VO_CAP_FRAMEDROP);
+     in->dropped_frame &= frame->can_drop;
+-    // Even if we're hopelessly behind, rather degrade to 10 FPS playback,
+-    // instead of just freezing the display forever.
+-    in->dropped_frame &= now - in->prev_vsync < MP_TIME_MS_TO_NS(100);
++    // Even if we're hopelessly behind, rather degrade to 30 FPS playback,
++    // instead of just freezing the display forever. Showing a frame is cheap
++    // here compared to decoding it, and at 2x speed a phone is often behind.
++    in->dropped_frame &= now - in->prev_vsync < MP_TIME_MS_TO_NS(33);
+     in->dropped_frame &= in->hasframe_rendered;
+ 
+     // Setup parameters for the next time this frame is drawn. ("frame" is the
