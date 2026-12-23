@@ -32,7 +32,7 @@ done
 MPV_GIT_URL="${OPX_MPV_GIT_URL:-https://github.com/openplayx/mirror-mpv.git}"
 MPV_REVISION=75f4c92d45ba9681ffa19e7cf01bee2f8d6e98ea
 
-fingerprint="$( { echo "$target"; echo "$MPV_REVISION"; cat "$0" "$root/tool/mpv-deps.tsv" "$root/tool/android/mediakitandroidhelper.c" "$root/tool/patches/android-egl-hdr.patch" "$root/tool/patches/libmpv-renderer-capabilities.patch"; cat "$ffmpeg/BUILD_FINGERPRINT" 2>/dev/null || true; } |
+fingerprint="$( { echo "$target"; echo "$MPV_REVISION"; cat "$0" "$root/tool/mpv-deps.tsv" "$root/tool/android/mediakitandroidhelper.c" "$root/tool/patches/android-egl-hdr.patch" "$root/tool/patches/libmpv-renderer-capabilities.patch"; case "$target" in (ios-*|tvos-*) cat "$root/tool/patches/mpv-apple-mobile.patch" ;; esac; cat "$ffmpeg/BUILD_FINGERPRINT" 2>/dev/null || true; } |
   { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d ' ' -f 1)"
 # Windows: libmpv staged inside libs/media_kit_libs_windows_video (its CMake
 # looks there; see below).
@@ -426,6 +426,9 @@ git -C "$mpv_src" apply "$root/tool/patches/libmpv-renderer-capabilities.patch"
 if [[ "$target" = android-* ]]; then
   git -C "$mpv_src" apply "$root/tool/patches/android-egl-hdr.patch"
 fi
+case "$target" in ios-*|tvos-*)
+  git -C "$mpv_src" apply "$root/tool/patches/mpv-apple-mobile.patch" ;;
+esac
 if ! { meson setup "$(tp "$mpv_build")" "$(tp "$mpv_src")" --cross-file "$(tp "$cross")" --prefix="$(tp "$prefix")" --libdir=lib \
     --buildtype=release --default-library=shared ${prefer_static} \
     -Dlibmpv=true -Dcplayer=false -Dtests=false -Dfuzzers=false \

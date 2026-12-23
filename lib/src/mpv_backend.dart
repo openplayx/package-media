@@ -1233,10 +1233,18 @@ class MpvBackend extends PlayerBackend {
   static const _inversionFilter = '@openplayx-color-invert';
   bool _colorsInverted = false;
 
+  /// The hwdec to go back to once the filter is gone.
+  String? _hwdecBeforeInversion;
+
   bool get colorsInverted => _colorsInverted;
 
   Future<void> setColorsInverted(bool inverted) async {
     if (inverted == _colorsInverted) return;
+    // The filter works in memory, where iOS's zero-copy pictures never are.
+    if (inverted && Platform.isIOS && _hwdecBeforeInversion == null) {
+      _hwdecBeforeInversion = await getProperty('hwdec');
+      await setProperty('hwdec', 'videotoolbox-copy');
+    }
     // Use a labeled filter so toggling it preserves the rest of the chain.
     await _native.command([
       'vf',
@@ -1245,6 +1253,10 @@ class MpvBackend extends PlayerBackend {
     ]);
     final filters = await getProperty('vf');
     _colorsInverted = filters.contains('$_inversionFilter:');
+    if (!_colorsInverted && _hwdecBeforeInversion != null) {
+      await setProperty('hwdec', _hwdecBeforeInversion!);
+      _hwdecBeforeInversion = null;
+    }
     if (_colorsInverted != inverted) {
       throw StateError('Could not change the mpv color inversion filter');
     }
