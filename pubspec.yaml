@@ -40,3 +40,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+flutter:
+  assets:
+    # Picture enhancement (lib/src/video_enhancement.dart); MIT, see each file.
+    - assets/shaders/

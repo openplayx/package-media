@@ -118,6 +118,14 @@ class MacOSMpvBackend extends PlayerBackend {
         if (_deinterlace case final mode?) {
           unawaited(_inner!.setDeinterlace(mode).catchError((Object _) {}));
         }
+        if (_enhancement != PlayerEnhancement.off) {
+          unawaited(
+            _inner!.setEnhancement(_enhancement).catchError((Object _) {}),
+          );
+        }
+        if (_highlights) {
+          unawaited(_inner!.setHighlights(true).catchError((Object _) {}));
+        }
         _current.value = _inner;
         _timer = Timer.periodic(const Duration(seconds: 1), (_) {
           unawaited(_sample());
@@ -295,6 +303,30 @@ class MacOSMpvBackend extends PlayerBackend {
   Future<void> setDeinterlace(PlayerDeinterlace mode) async {
     _deinterlace = mode;
     await _inner?.setDeinterlace(mode);
+  }
+
+  /// Kept here as well, so an engine created for later media gets it.
+  PlayerEnhancement _enhancement = PlayerEnhancement.off;
+  @override
+  bool get supportsEnhancement => _inner?.supportsEnhancement ?? false;
+  @override
+  PlayerEnhancement get activeEnhancement =>
+      _inner?.activeEnhancement ?? PlayerEnhancement.off;
+  @override
+  Future<void> setEnhancement(PlayerEnhancement mode) async {
+    _enhancement = mode;
+    await _inner?.setEnhancement(mode);
+  }
+
+  bool _highlights = false;
+  @override
+  bool get supportsHighlights => _inner?.supportsHighlights ?? false;
+  @override
+  bool get activeHighlights => _inner?.activeHighlights ?? false;
+  @override
+  Future<void> setHighlights(bool enabled) async {
+    _highlights = enabled;
+    await _inner?.setHighlights(enabled);
   }
 
   @override

@@ -32,6 +32,8 @@ import 'protected_audio.dart';
 import 'dvd_menu.dart';
 import 'dvd_scrambling.dart';
 import 'dvd_tracks.dart';
+import 'picture_comparison.dart';
+import 'video_enhancement.dart';
 
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:openplayx_playback/playback.dart';
@@ -147,6 +149,7 @@ class MpvBackend extends PlayerBackend {
       _player.stream.buffering.listen((_) => _sync()),
       _player.stream.rate.listen((_) => _sync()),
       _player.stream.volume.listen((_) => _sync()),
+      _player.stream.videoParams.listen((_) => unawaited(_sampleEnhancement())),
       _player.stream.tracks.listen((_) {
         unawaited(
           _updateNativeSubtitleVisibility().catchError((Object error) {
@@ -171,6 +174,7 @@ class MpvBackend extends PlayerBackend {
     _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       unawaited(_sampleReadSpeed());
       unawaited(_sampleVideoOutput());
+      unawaited(_sampleEnhancement());
     });
   }
 
@@ -344,7 +348,7 @@ class MpvBackend extends PlayerBackend {
         ? PlaybackStatus.ended
         : !_opened
         ? PlaybackStatus.idle
-        : s.playing
+        : s.playing || _comparing
         ? (s.duration == Duration.zero && s.position == Duration.zero
               ? PlaybackStatus.opening
               : PlaybackStatus.playing)
@@ -654,6 +658,9 @@ class MpvBackend extends PlayerBackend {
 
   @override
   Future<void> open(Uri uri) async {
+    _endComparison();
+    // The next video may be HDR.
+    if (_activeHighlights) await _changeHighlights(false);
     _videoOutput = const PlayerVideoOutput();
     await _ready;
     _softwareReason.reset();
@@ -815,6 +822,7 @@ class MpvBackend extends PlayerBackend {
       if (await hasDvdMenu(disc)) location = 'dvd://menu/$disc';
       if (_disposed || session != _session) return;
     }
+    _enhancementLoad.reset();
     _disc = location.startsWith('dvd://') || location.startsWith('bluray://');
     _discMenu = false;
     // A title chosen on the previous disc would override the location.
@@ -827,6 +835,7 @@ class MpvBackend extends PlayerBackend {
 
   @override
   Future<void> play() async {
+    if (_comparing) return; // Goes on by itself.
     if (_ended) {
       _ended = false;
       await _player.seek(Duration.zero);
@@ -835,9 +844,14 @@ class MpvBackend extends PlayerBackend {
   }
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() {
+    _endComparison();
+    return _player.pause();
+  }
+
   @override
   Future<void> stop() async {
+    _endComparison();
     await _player.stop();
     _opened = false;
     _ended = false;
@@ -1156,6 +1170,237 @@ class MpvBackend extends PlayerBackend {
         PlayerDeinterlace.auto => 'auto',
         null => _disc ? 'auto' : 'no',
       });
+
+  /// Only where it has been tested. The iOS simulator draws without a GPU and
+  /// so without shaders.
+  @override
+  bool get supportsEnhancement =>
+      (Platform.isIOS || Platform.isMacOS) && !nativeDesktopWindow;
+
+  PlayerEnhancement _enhancement = PlayerEnhancement.off;
+  PlayerEnhancement _activeEnhancement = PlayerEnhancement.off;
+  final _enhancementLoad = EnhancementLoad();
+  Future<void> _enhancementChange = Future.value();
+  bool _enhancementBusy = false;
+
+  /// mpv's own values of what an enhancement changes.
+  Map<String, String>? _plainPicture;
+
+  @override
+  PlayerEnhancement get activeEnhancement => _activeEnhancement;
+
+  @override
+  Future<void> setEnhancement(PlayerEnhancement mode) async {
+    if (!supportsEnhancement || mode == _enhancement) return;
+    _enhancement = mode;
+    _enhancementLoad.reset();
+    await _choosePicture();
+  }
+
+  @override
+  bool get supportsHighlights => _video?.supportsHighlights ?? false;
+
+  bool _highlights = false;
+  bool _activeHighlights = false;
+
+  @override
+  bool get activeHighlights => _activeHighlights;
+
+  /// Remembered before the output exists: [supportsHighlights] is false then.
+  @override
+  Future<void> setHighlights(bool enabled) async {
+    if (enabled == _highlights) return;
+    _highlights = enabled;
+    await _choosePicture();
+  }
+
+  /// Counts the choices: only the latest is worth a comparison.
+  int _pictureChoice = 0;
+
+  Future<void> _choosePicture() async {
+    _pictureChoice++;
+    unawaited(_releasePicture());
+    await _ready;
+    await _updateEnhancement(compare: true);
+  }
+
+  /// HDR video keeps its own path, and a device that dropped pictures gets
+  /// the next lighter mode for the rest of the media.
+  /// [compare] shows the change next to the picture before it.
+  Future<void> _updateEnhancement({bool compare = false}) async {
+    if (_disposed) return;
+    var source = 'unknown';
+    if ((_enhancement != PlayerEnhancement.off || _highlights) && _opened) {
+      try {
+        final params = jsonDecode(await getProperty('video-params'));
+        if (params is Map<String, dynamic>) {
+          source = HdrPolicy.sourceFormat(params);
+        }
+      } catch (_) {
+        // No video yet; [_sampleEnhancement] asks again.
+      }
+    }
+    final session = _session;
+    final change = _enhancementChange.then((_) async {
+      if (session != _session) return;
+      final mode = source == 'SDR'
+          ? _enhancementLoad.limit(_enhancement)
+          : PlayerEnhancement.off;
+      final highlights = source == 'SDR' && _highlights && supportsHighlights;
+      if (mode == _activeEnhancement && highlights == _activeHighlights) {
+        return;
+      }
+      Future<void> apply() async {
+        await _applyEnhancement(mode);
+        await _changeHighlights(highlights);
+      }
+
+      await (compare ? _comparePicture(apply) : apply());
+    });
+    _enhancementChange = change.catchError((Object _) {});
+    await change;
+  }
+
+  final _comparison = PictureComparison();
+
+  /// Playback stands still for a comparison and goes on after it, unless this
+  /// is reset. Outside it counts as playing.
+  bool _comparing = false;
+  bool _nativePicture = false;
+
+  void _endComparison() {
+    if (!_comparing) return;
+    _comparing = false;
+    unawaited(_releasePicture());
+    _sync();
+  }
+
+  Future<void> _releasePicture() async {
+    _comparison.release();
+    if (!_nativePicture) return;
+    try {
+      await _video?.releasePicture();
+    } catch (error) {
+      debugPrint('Could not release the picture: $error');
+    }
+  }
+
+  Future<bool> _holdPicture() async {
+    final native = await _video?.holdPicture();
+    _nativePicture = native != null;
+    return native ?? await _comparison.hold();
+  }
+
+  /// Runs [change] behind the picture as it was and wipes over to the new
+  /// one, both of the same moment of the video.
+  Future<void> _comparePicture(Future<void> Function() change) async {
+    if (_disposed) return;
+    final choice = _pictureChoice, session = _session;
+    final playing = _player.state.playing;
+    var held = false;
+    try {
+      if (playing) {
+        _comparing = true;
+        await _player.pause();
+        // The last picture before the pause may still be on its way.
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+      }
+      held = await _holdPicture();
+    } catch (error) {
+      debugPrint('Could not compare the picture: $error');
+    }
+    try {
+      await change();
+      if (!held || _disposed || session != _session) return;
+      // Another way of decoding seeks to the same picture again.
+      for (var i = 0; i < 40; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        if (_disposed || choice != _pictureChoice || session != _session) {
+          return;
+        }
+        if (i >= 3 && await getProperty('seeking') != 'yes') break;
+      }
+      await (_nativePicture ? _video!.revealPicture() : _comparison.reveal())
+          .timeout(const Duration(seconds: 5));
+    } on TimeoutException {
+      debugPrint('The picture comparison did not end.');
+    } finally {
+      if (held) await _releasePicture();
+      if (_comparing && !_disposed) {
+        if (session == _session) await _player.play();
+        _comparing = false;
+        _sync();
+      }
+    }
+  }
+
+  Future<void> _changeHighlights(bool on) async {
+    if (_disposed || on == _activeHighlights) return;
+    _activeHighlights = on;
+    await _video?.setHighlights(on);
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _applyEnhancement(PlayerEnhancement mode) async {
+    if (_disposed || mode == _activeEnhancement) return;
+    final shaders = await enhancementShaders(mode);
+    final plain = _plainPicture ??= {
+      for (final name in enhancementOptions(PlayerEnhancement.standard).keys)
+        name: await getProperty(name),
+      // Shaders cannot read the rectangle textures of zero-copy decoding.
+      if (Platform.isMacOS) 'hwdec': await getProperty('hwdec'),
+    };
+    if (_disposed) return;
+    final on = mode != PlayerEnhancement.off;
+    final options = {
+      ...plain,
+      ...enhancementOptions(mode),
+      if (on && Platform.isMacOS && plain['hwdec'] != 'no')
+        'hwdec': 'videotoolbox-copy',
+      'glsl-shaders': shaders.join(':'),
+    };
+    for (final MapEntry(:key, :value) in options.entries) {
+      if (_disposed) return;
+      await _native.setProperty(key, value);
+    }
+    _activeEnhancement = mode;
+    await _video?.setUpscaling(on);
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _sampleEnhancement() async {
+    if (_disposed ||
+        !_opened ||
+        _enhancementBusy ||
+        (_enhancement == PlayerEnhancement.off &&
+            _activeEnhancement == PlayerEnhancement.off &&
+            !_highlights &&
+            !_activeHighlights)) {
+      return;
+    }
+    _enhancementBusy = true;
+    final session = _session;
+    try {
+      if (_activeEnhancement != PlayerEnhancement.off) {
+        final dropped = int.tryParse(await getProperty('frame-drop-count'));
+        if (_disposed || session != _session) return;
+        _enhancementLoad.sample(
+          _activeEnhancement,
+          dropped ?? 0,
+          // Faster playback drops pictures on purpose.
+          steady:
+              _player.state.playing &&
+              !_player.state.buffering &&
+              _player.state.rate <= 1,
+        );
+      }
+      await _updateEnhancement();
+    } catch (error) {
+      debugPrint('Could not update the picture enhancement: $error');
+    } finally {
+      _enhancementBusy = false;
+    }
+  }
 
   Future<void> _updateNativeSubtitleVisibility() async {
     if (_disposed) return;
@@ -1532,16 +1777,27 @@ class MpvBackend extends PlayerBackend {
       : _experimentalMacOSSurface?.buildView() ??
             ValueListenableBuilder<double>(
               valueListenable: _subtitleScale,
-              builder: (context, scale, _) => Video(
-                controller: _video!,
-                controls: null,
-                fill: const Color(0xFF000000),
-                // The app decides about background playback itself: phones pause
-                // when hidden, but not while the video plays in PiP.
-                pauseUponEnteringBackgroundMode: false,
-                subtitleViewConfiguration: SubtitleViewConfiguration(
-                  scale: scale,
-                ),
+              builder: (context, scale, _) => LayoutBuilder(
+                builder: (context, box) {
+                  _video!.setDisplaySize(
+                    box.biggest *
+                        (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1),
+                  );
+                  return PictureComparisonView(
+                    comparison: _comparison,
+                    child: Video(
+                      controller: _video,
+                      controls: null,
+                      fill: const Color(0xFF000000),
+                      // The app decides about background playback itself: phones
+                      // pause when hidden, but not while the video plays in PiP.
+                      pauseUponEnteringBackgroundMode: false,
+                      subtitleViewConfiguration: SubtitleViewConfiguration(
+                        scale: scale,
+                      ),
+                    ),
+                  );
+                },
               ),
             );
 

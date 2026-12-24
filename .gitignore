@@ -15,3 +15,6 @@ __pycache__/
 
 # Generated plugin paths belong to each local checkout.
 .flutter-plugins
+
+# Larger videos for integration_test/enhancement_test.dart.
+example/assets/enhancement/local-*

@@ -93,6 +93,14 @@ class _FakeEngine extends PlayerBackend {
   Future<void> setDeinterlace(PlayerDeinterlace mode) async =>
       calls.add('deinterlace ${mode.name}');
   @override
+  bool get supportsEnhancement => true;
+  @override
+  Future<void> setEnhancement(PlayerEnhancement mode) async =>
+      calls.add('enhancement ${mode.name}');
+  @override
+  Future<void> setHighlights(bool enabled) async =>
+      calls.add('highlights $enabled');
+  @override
   Widget buildVideo() => Text(name, textDirection: TextDirection.ltr);
   @override
   void dispose() {
@@ -463,6 +471,8 @@ void main() {
         expect(await b.getChapters(), isEmpty);
         expect(b.supportsDiscPointer, isFalse);
         await b.setDeinterlace(PlayerDeinterlace.on);
+        await b.setEnhancement(PlayerEnhancement.movie);
+        await b.setHighlights(true);
         await b.open(Uri.parse('dvd:///movies/disc'));
         await pumpEventQueue();
         expect(b.engine, MediaEngine.vlc);
@@ -473,6 +483,8 @@ void main() {
         await b.sendDiscPointer(const Offset(0.25, 0.5), click: true);
         expect(vlc.calls, [
           'deinterlace on',
+          'enhancement movie',
+          'highlights true',
           'open dvd:///movies/disc',
           'title 2',
           'disc select',
