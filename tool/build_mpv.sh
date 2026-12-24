@@ -39,6 +39,12 @@ case "$target" in ios-*|tvos-*)
   fingerprint="$({ echo "$fingerprint"; cat "$root/tool/patches/apple-mobile.patch"; } | shasum -a 256 | cut -d ' ' -f 1)" ;;
 esac
 # opx:apple-mobile-only-end
+# opx:windows-only-begin
+case "$target" in windows-*)
+  fingerprint="$({ echo "$fingerprint"; cat "$root/tool/patches/dvd-menu-buttons.patch"; } |
+    { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d ' ' -f 1)" ;;
+esac
+# opx:windows-only-end
 # Windows: libmpv staged inside libs/media_kit_libs_windows_video (its CMake
 # looks there; see below).
 stage_windows() {
@@ -436,6 +442,11 @@ case "$target" in ios-*|tvos-*)
   git -C "$mpv_src" apply "$root/tool/patches/apple-mobile.patch" ;;
 esac
 # opx:apple-mobile-only-end
+# opx:windows-only-begin
+if [[ "$target" = windows-* ]]; then
+  git -C "$mpv_src" apply "$root/tool/patches/dvd-menu-buttons.patch"
+fi
+# opx:windows-only-end
 if ! { meson setup "$(tp "$mpv_build")" "$(tp "$mpv_src")" --cross-file "$(tp "$cross")" --prefix="$(tp "$prefix")" --libdir=lib \
     --buildtype=release --default-library=shared ${prefer_static} \
     -Dlibmpv=true -Dcplayer=false -Dtests=false -Dfuzzers=false \

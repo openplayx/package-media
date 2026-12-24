@@ -100,7 +100,7 @@ mpv 用空音频输出播放（不出声），用 FFmpeg 的 `astats` 滤镜（�
 
 在 `../test-materials/playback` 运行 `python3 build_advanced.py --tsmuxer /path/to/tsMuxeR --download-dv` 准备已登记的素材，再在本仓库运行 `bash tool/test_advanced.sh`。覆盖 HDR10+、Dolby Vision P5/P8.1/P8.4、完整 Blu-ray/DVD 目录及 Web 基础 MP4。可用 `--only 'advanced-bluray,advanced-dvd'` 只执行目录测试；报告写入 `build/formats/advanced-*`，或由 `OPX_REPORT_DIR` 指定。
 
-macOS/Linux/Windows 的 mpv 构建静态链接固定版本的 libbluray 1.5.0（附带 libudfread）、libdvdread 7.1.1 和 libdvdnav 7.0.0。仅验收未加密本地光盘的主片与 Seek、标题选择和 DVD 菜单（按键与指针；`example/integration_test/disc_menu_test.dart`，测试盘由 `tool/make_menu_dvd.sh` 生成），不提供 BD-J 菜单或解密库；Windows 上遇到 CSS 加密的 DVD 会报告失败，由路由改用 libVLC。其他平台尚未启用这组依赖；Linux 构建与播放需要独立验证。依赖来源和 SHA-256 在 `tool/mpv-deps.tsv`，许可文本在 `LICENSES/`。
+macOS/Linux/Windows 的 mpv 构建静态链接固定版本的 libbluray 1.5.0（附带 libudfread）、libdvdread 7.1.1 和 libdvdnav 7.0.0。仅验收未加密本地光盘的主片与 Seek、标题选择和 DVD 菜单（按键与指针；`example/integration_test/disc_menu_test.dart`，测试盘由 `tool/make_menu_dvd.sh` 生成），有菜单的 DVD 从光盘自己的首播内容开始，没有菜单的从最长标题开始；`tool/patches/dvd-menu-buttons.patch` 修正 mpv 在部分光盘上不显示选中按钮的问题，其他平台需要重发 SDK，`tool/build_mpv.sh` 目前只在 Windows 上应用，不提供 BD-J 菜单或解密库；Windows 上遇到 CSS 加密的 DVD 会报告失败，由路由改用 libVLC。其他平台尚未启用这组依赖；Linux 构建与播放需要独立验证。依赖来源和 SHA-256 在 `tool/mpv-deps.tsv`，许可文本在 `LICENSES/`。
 
 ### 字幕同步回归（ALL-392）
 

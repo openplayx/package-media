@@ -2,6 +2,7 @@
 // with tool/make_menu_dvd.sh, then in example/:
 //   flutter test integration_test/disc_menu_test.dart -d macos \
 //     --dart-define=OPX_MENU_DVD=/path/to/disc
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -55,6 +56,18 @@ void main() {
       ];
       expect(films.map((t) => t.duration.inSeconds), [20, 12]);
 
+      // The disc plays its menu first, whose buttons are in the second
+      // subpicture stream.
+      await until(tester, b, 'first menu', (s) => s.menuActive);
+      await tester.pump(const Duration(seconds: 1));
+      if (b is MpvBackend) {
+        final tracks = jsonDecode(await b.getProperty('track-list')) as List;
+        final shown = tracks.cast<Map<String, dynamic>>().singleWhere(
+          (t) => t['type'] == 'sub' && t['selected'] == true,
+        );
+        expect(shown['src-id'], 0x21);
+      }
+
       await b.setDiscTitle(films[1].id);
       await until(tester, b, 'title 2', (s) => s.current == films[1].id);
       await b.setDiscTitle(menu);
@@ -93,7 +106,7 @@ void main() {
       // The title chosen above must not carry over.
       if (b is MpvBackend) {
         await b.open(Uri.directory(_disc).replace(scheme: 'dvd'));
-        await until(tester, b, 'reopen', (s) => s.current == films[0].id);
+        await until(tester, b, 'reopen', (s) => s.menuActive);
       }
       await tester.pumpWidget(const SizedBox());
       await b.close();

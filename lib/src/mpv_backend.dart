@@ -29,6 +29,7 @@ import 'ttml_subtitle.dart';
 import 'gc_audio.dart';
 import 'nmf_audio.dart';
 import 'protected_audio.dart';
+import 'dvd_menu.dart';
 import 'dvd_scrambling.dart';
 
 import 'package:media_kit_video/media_kit_video.dart';
@@ -802,6 +803,13 @@ class MpvBackend extends PlayerBackend {
       _sync();
       return;
     }
+    // A DVD starts like in any DVD player: with what the disc plays first,
+    // which leads to its menu. One without a menu starts with its film.
+    if (location.startsWith(dvdPrefix)) {
+      final disc = location.substring(dvdPrefix.length);
+      if (await hasDvdMenu(disc)) location = 'dvd://menu/$disc';
+      if (_disposed || session != _session) return;
+    }
     _disc = location.startsWith('dvd://') || location.startsWith('bluray://');
     _discMenu = false;
     // A title chosen on the previous disc would override the location.
@@ -1012,11 +1020,14 @@ class MpvBackend extends PlayerBackend {
     if (_disposed || !_opened || !_disc) return null;
     final titles = discTitles(jsonDecode(await getProperty('edition-list')));
     if (titles.isEmpty) return null;
+    final menuActive = await getProperty('disc-menu-active') == 'yes';
+    // Two discs in a row that start in their menus can look like no change.
+    unawaited(_onDiscMenu(menuActive));
     return PlayerDiscState(
       titles: titles,
       // `edition` is the requested title; the disc itself can move on.
       current: int.tryParse(await getProperty('current-edition')),
-      menuActive: await getProperty('disc-menu-active') == 'yes',
+      menuActive: menuActive,
     );
   }
 

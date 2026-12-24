@@ -1,0 +1,131 @@
+diff --git a/demux/demux_disc.c b/demux/demux_disc.c
+index 5e5fc63..50077b8 100644
+--- a/demux/demux_disc.c
++++ b/demux/demux_disc.c
+@@ -1024,8 +1024,15 @@ static bool d_read_packet(struct demuxer *demuxer, struct demux_packet **out_pkt
+     MP_TRACE(demuxer, "mapped pkt: type=%d pts=%f dts=%f\n",
+              sh->type, pkt->pts, pkt->dts);
+ 
+-    if (dvd_sub)
++    if (dvd_sub) {
++        // Playback stops at the last picture of a still menu, a subpicture
++        // timed after it would never show. Show it from its VOBU on.
++        struct stream_segment *seg = seg_by_id(p, get_ostate(p, sh)->seg);
++        if (menu_active && seg && pkt->pts != MP_NOPTS_VALUE &&
++            pkt->pts > seg->start)
++            pkt->pts = seg->start;
+         return deliver_dvd_sub(demuxer, sh, pkt, out_pkt);
++    }
+ 
+     // Tag every a/v packet with the outer stream's codec params, like
+     // demux_timeline does: disc jumps can change the codec on a reused
+diff --git a/player/discnav.c b/player/discnav.c
+index b2d4f59..a389cc5 100644
+--- a/player/discnav.c
++++ b/player/discnav.c
+@@ -428,8 +428,10 @@ static void sync_disc_track_selection(struct MPContext *mpctx, struct stream *s,
+ 
+ // Make sure a dvd_subtitle track is selected while a menu is visible,
+ // so the SPU graphics decoded by sd_lavc reach the OSD.
+-static void ensure_menu_sub_selection(struct MPContext *mpctx, bool menu_on)
++static void ensure_menu_sub_selection(struct MPContext *mpctx,
++                                      struct stream_nav_state *nav)
+ {
++    bool menu_on = nav->menu_active;
+     struct disc_nav_state *st = get_state(mpctx);
+     struct track *cur = mpctx->current_track[0][STREAM_SUB];
+ 
+@@ -452,23 +454,27 @@ static void ensure_menu_sub_selection(struct MPContext *mpctx, bool menu_on)
+     }
+ 
+     if (menu_on) {
+-        // Re-checked every frame; other selectors (stream auto-select, slave
+-        // reopens) can change the sub under us.
+-        if (st->menu_selected_track && cur == st->menu_selected_track)
+-            return;
+-        // A dvd_subtitle track is already active; nothing to force.
+-        if (is_dvd_sub_track(cur))
+-            return;
+         if (mpctx->opts->stream_id[0][STREAM_SUB] == -2)
+             return;
+-        struct track *pick = NULL;
+-        for (int n = 0; n < mpctx->num_tracks; n++) {
+-            if (is_dvd_sub_track(mpctx->tracks[n])) {
+-                pick = mpctx->tracks[n];
+-                break;
++        // The disc says which subpicture stream holds the buttons, which need
++        // not be the first one, nor the one the film was played with.
++        // Re-checked every frame; other selectors (stream auto-select, slave
++        // reopens) can change the sub under us.
++        struct track *pick = find_track_by_demuxer_id(mpctx, STREAM_SUB,
++                                                      nav->active_sub_id);
++        if (!is_dvd_sub_track(pick)) {
++            // Not declared or not found yet, any one is better than none.
++            if (is_dvd_sub_track(cur))
++                return;
++            pick = NULL;
++            for (int n = 0; n < mpctx->num_tracks; n++) {
++                if (is_dvd_sub_track(mpctx->tracks[n])) {
++                    pick = mpctx->tracks[n];
++                    break;
++                }
+             }
+         }
+-        if (!pick)
++        if (!pick || pick == cur || pick->selected)
+             return;
+         // Remember the displaced selection only on the first override.
+         if (!st->menu_selected_track)
+@@ -593,7 +599,7 @@ void disc_nav_update(struct MPContext *mpctx)
+         push_bd_overlay(mpctx, s, &nav, visible);
+     } else {
+         push_dvd_overlay(mpctx, &nav);
+-        ensure_menu_sub_selection(mpctx, nav.menu_active);
++        ensure_menu_sub_selection(mpctx, &nav);
+     }
+ 
+     if (!st->overlay_change_seen || nav.change_id != st->last_overlay_change_id) {
+diff --git a/stream/stream.h b/stream/stream.h
+index 205dd48..95d4809 100644
+--- a/stream/stream.h
++++ b/stream/stream.h
+@@ -252,6 +252,7 @@ struct stream_segment {
+     double raw_base;    // in-stream timestamp that plays at `time`, or
+                         // MP_NOPTS_VALUE: the first packet mapped into it
+     double time;        // playback time of raw_base
++    double start;       // DVD: playback time the VOBU starts at
+     struct stream_stream_id *present;   // the declared streams with data in
+                                         // it, NULL when all of them have
+     int num_present;
+diff --git a/stream/stream_dvdnav.c b/stream/stream_dvdnav.c
+index 65be1d2..7849639 100644
+--- a/stream/stream_dvdnav.c
++++ b/stream/stream_dvdnav.c
+@@ -418,14 +418,16 @@ static void update_highlight(struct priv *priv)
+ 
+     // Suppress the visible highlight while we're inside the menu's intro.
+     // The PCI gives us both the current VOBU's start PTS and the highlight
+-    // valid window; once vobu_s_ptm catches up to hli_s_ptm (and we're still
+-    // inside hli_e_ptm), it's live.
++    // valid window; it's live from the VOBU hli_s_ptm lies in (and while we're
++    // still inside hli_e_ptm). A still menu is often a single VOBU with buttons
++    // starting after its first picture, no later one would turn them on.
+     bool highlight_live = false;
+     if (has_buttons) {
+         uint32_t now = pci->pci_gi.vobu_s_ptm;
+         uint32_t hs  = pci->hli.hl_gi.hli_s_ptm;
+         uint32_t he  = pci->hli.hl_gi.hli_e_ptm;
+-        highlight_live = now >= hs && (he == 0 || now < he);
++        highlight_live = (now >= hs || pci->pci_gi.vobu_e_ptm > hs) &&
++                         (he == 0 || now < he);
+     }
+ 
+     int32_t btn = 0;
+@@ -846,6 +848,7 @@ static void record_vobu(stream_t *s, const pci_t *pci)
+         .pos = s->pos,
+         .raw_base = priv->cell_raw_base,
+         .time = priv->cell_time,
++        .start = priv->cell_time + s_ptm - priv->cell_raw_base,
+     }));
+     struct stream_segment *seg = &priv->segs[priv->num_segs - 1];
+     struct stream_decl_stream *has = NULL;
