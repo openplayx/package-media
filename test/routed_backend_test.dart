@@ -5,10 +5,19 @@ import 'package:openplayx_media/openplayx_media.dart';
 /// Engine stand-in: records calls; [failOpen] reports an error on open,
 /// [gaveUp] reports that status instead (opening first) without playing.
 class _FakeEngine extends PlayerBackend {
-  _FakeEngine(this.name, {this.failOpen = false, this.gaveUp, this.failsOn});
+  _FakeEngine(
+    this.name, {
+    this.failOpen = false,
+    this.gaveUp,
+    this.failsOn,
+    this.afterFailure = const [],
+  });
   final String name;
   final bool failOpen;
   final PlaybackStatus? gaveUp;
+
+  /// Reported once more after a failure, before [open] returns.
+  final List<PlaybackStatus> afterFailure;
 
   /// When set, failures apply only to URIs containing it.
   final String? failsOn;
@@ -29,6 +38,11 @@ class _FakeEngine extends PlayerBackend {
       status: failNow ? PlaybackStatus.error : PlaybackStatus.playing,
       position: failNow ? Duration.zero : const Duration(milliseconds: 40),
     );
+    if (!failNow) return;
+    for (final status in afterFailure) {
+      value = PlayerSnapshot(status: status, volume: calls.length);
+      await null;
+    }
   }
 
   @override
@@ -53,6 +67,31 @@ class _FakeEngine extends PlayerBackend {
   Future<void> setSubtitleTrack(int id) async {}
   @override
   Future<void> disableSubtitle() async {}
+  @override
+  Future<List<PlayerChapter>> getChapters() async => [
+    PlayerChapter(Duration.zero, name),
+  ];
+  @override
+  Future<PlayerDiscState?> getDiscState() async => const PlayerDiscState(
+    titles: [PlayerDiscTitle(id: 0, isMenu: true)],
+    current: 0,
+    menuActive: true,
+  );
+  @override
+  Future<void> setDiscTitle(int id) async => calls.add('title $id');
+  @override
+  Future<void> sendDiscAction(PlayerDiscAction action) async =>
+      calls.add('disc ${action.name}');
+  @override
+  bool get supportsDiscPointer => true;
+  @override
+  Future<void> sendDiscPointer(Offset position, {bool click = false}) async =>
+      calls.add('pointer ${position.dx} ${position.dy} $click');
+  @override
+  bool get supportsDeinterlace => true;
+  @override
+  Future<void> setDeinterlace(PlayerDeinterlace mode) async =>
+      calls.add('deinterlace ${mode.name}');
   @override
   Widget buildVideo() => Text(name, textDirection: TextDirection.ltr);
   @override
@@ -285,6 +324,33 @@ void main() {
     });
 
     test(
+      'late reports of the failed engine are not those of the other',
+      () async {
+        final b = RoutedPlayerBackend(
+          router: both,
+          createMpv: () => _FakeEngine(
+            'mpv',
+            failOpen: true,
+            afterFailure: [
+              PlaybackStatus.error,
+              PlaybackStatus.opening,
+              PlaybackStatus.idle,
+            ],
+          ),
+          createVlc: () => _FakeEngine('vlc'),
+        );
+        final seen = <PlaybackStatus>[];
+        b.addListener(() => seen.add(b.value.status));
+        await b.open(Uri.file('/m/scrambled.iso'));
+        await pumpEventQueue();
+        expect(b.engine, MediaEngine.vlc);
+        expect(seen, isNot(contains(PlaybackStatus.error)));
+        expect(b.value.status, PlaybackStatus.playing);
+        b.dispose();
+      },
+    );
+
+    test(
       'reports the error when both engines fail (one fallback only)',
       () async {
         final b = routed(mpvFails: true, vlcFails: true);
@@ -381,6 +447,57 @@ void main() {
       expect(find.text('vlc'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       b.dispose();
+    });
+
+    test(
+      'disc control reaches the playing engine, also after a fallback',
+      () async {
+        final mpv = _FakeEngine('mpv', failOpen: true),
+            vlc = _FakeEngine('vlc');
+        final b = RoutedPlayerBackend(
+          router: both,
+          createMpv: () => mpv,
+          createVlc: () => vlc,
+        );
+        expect(await b.getDiscState(), isNull);
+        expect(await b.getChapters(), isEmpty);
+        expect(b.supportsDiscPointer, isFalse);
+        await b.setDeinterlace(PlayerDeinterlace.on);
+        await b.open(Uri.parse('dvd:///movies/disc'));
+        await pumpEventQueue();
+        expect(b.engine, MediaEngine.vlc);
+        expect((await b.getDiscState())!.menuActive, isTrue);
+        expect((await b.getChapters()).single.name, 'vlc');
+        await b.setDiscTitle(2);
+        await b.sendDiscAction(PlayerDiscAction.select);
+        await b.sendDiscPointer(const Offset(0.25, 0.5), click: true);
+        expect(vlc.calls, [
+          'deinterlace on',
+          'open dvd:///movies/disc',
+          'title 2',
+          'disc select',
+          'pointer 0.25 0.5 true',
+        ]);
+        b.dispose();
+      },
+    );
+
+    test('reads the disc titles of mpv', () {
+      final titles = MpvBackend.discTitles([
+        {'id': 0, 'title': 'title: 1 (01:02:03.004)'},
+        {'id': 1, 'title': 'Main Feature (00:00:12.000)'},
+        {'id': 2, 'title': 'title: 3'},
+        {'id': 3, 'title': 'Disc Menu'},
+      ]);
+      expect(titles.map((t) => t.id), [0, 1, 2, 3]);
+      expect(titles.map((t) => t.name), [null, 'Main Feature', null, null]);
+      expect(
+        titles[0].duration,
+        const Duration(hours: 1, minutes: 2, seconds: 3, milliseconds: 4),
+      );
+      expect(titles[2].duration, Duration.zero);
+      expect(titles.map((t) => t.isMenu), [false, false, false, true]);
+      expect(MpvBackend.discTitles(null), isEmpty);
     });
 
     test('parses unencrypted Harmonix MOGG header offsets', () {

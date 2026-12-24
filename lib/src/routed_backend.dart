@@ -99,6 +99,10 @@ class RoutedPlayerBackend extends PlayerBackend {
   bool _started = false;
   bool _fellBack = false;
   bool _fallbackOpened = false;
+
+  /// The engine being replaced. What it still reports is not about the media
+  /// any more, and would pass for a failure of the other engine.
+  PlayerBackend? _givenUp;
   bool _failed = false;
   bool _disposed = false;
   final _current = ValueNotifier<PlayerBackend?>(null);
@@ -141,12 +145,15 @@ class RoutedPlayerBackend extends PlayerBackend {
         _inner!.setSubtitleScale(_subtitleScale).catchError((Object _) {}),
       );
     }
+    if (_deinterlace case final mode?) {
+      unawaited(_inner!.setDeinterlace(mode).catchError((Object _) {}));
+    }
     _current.value = _inner;
   }
 
   void _forward() {
     final inner = _inner;
-    if (_disposed || inner == null) return;
+    if (_disposed || inner == null || identical(inner, _givenUp)) return;
     var snapshot = inner.value;
     // Started once the position moves: libVLC reports a corrupt file as
     // playing at 0 before it ends.
@@ -175,6 +182,7 @@ class RoutedPlayerBackend extends PlayerBackend {
           );
       if (other != null && uri != null && !skipVlcDiscFallback) {
         _fellBack = true;
+        _givenUp = inner;
         // Not while the failed engine is notifying: switching disposes it.
         final generation = _generation;
         scheduleMicrotask(() {
@@ -244,6 +252,7 @@ class RoutedPlayerBackend extends PlayerBackend {
       _started = false;
       _fellBack = false;
       _fallbackOpened = false;
+      _givenUp = null;
       _failed = false;
       await _switchTo(router.engineFor(uri));
       if (_disposed || generation != _generation) return;
@@ -300,6 +309,33 @@ class RoutedPlayerBackend extends PlayerBackend {
   Future<void> setSubtitleScale(double scale) async {
     _subtitleScale = scale;
     await _inner?.setSubtitleScale(scale);
+  }
+
+  @override
+  Future<List<PlayerChapter>> getChapters() =>
+      _inner?.getChapters() ?? Future.value(const []);
+  @override
+  Future<PlayerDiscState?> getDiscState() =>
+      _inner?.getDiscState() ?? Future<PlayerDiscState?>.value();
+  @override
+  Future<void> setDiscTitle(int id) => _active.setDiscTitle(id);
+  @override
+  Future<void> sendDiscAction(PlayerDiscAction action) =>
+      _active.sendDiscAction(action);
+  @override
+  bool get supportsDiscPointer => _inner?.supportsDiscPointer ?? false;
+  @override
+  Future<void> sendDiscPointer(Offset position, {bool click = false}) =>
+      _active.sendDiscPointer(position, click: click);
+
+  /// Kept here as well, so an engine created for later media gets it.
+  PlayerDeinterlace? _deinterlace;
+  @override
+  bool get supportsDeinterlace => _inner?.supportsDeinterlace ?? false;
+  @override
+  Future<void> setDeinterlace(PlayerDeinterlace mode) async {
+    _deinterlace = mode;
+    await _inner?.setDeinterlace(mode);
   }
 
   @override

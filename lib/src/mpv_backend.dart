@@ -118,11 +118,21 @@ class MpvBackend extends PlayerBackend {
       for (final entry in mpvOptions.entries) {
         await _native.setProperty(entry.key, entry.value);
       }
+      await _native.observeProperty('disc-menu-active', (value) async {
+        // media_kit's event loop waits for this listener, and the property
+        // replies below need that loop.
+        unawaited(_onDiscMenu(value == 'yes'));
+      });
+      // A disc changes its subtitle by itself.
+      await _native.observeProperty('sid', (_) async {
+        if (_disc && _opened) unawaited(_updateNativeSubtitleVisibility());
+      });
     }();
     _subscriptions.addAll([
       _player.stream.playing.listen((_) => _sync()),
       _player.stream.completed.listen((done) {
-        if (done) _ended = true;
+        // The still picture of a menu ends, the menu waits on.
+        if (done && !_discMenu) _ended = true;
         _sync();
       }),
       _player.stream.position.listen((_) => _sync()),
@@ -792,6 +802,12 @@ class MpvBackend extends PlayerBackend {
       _sync();
       return;
     }
+    _disc = location.startsWith('dvd://') || location.startsWith('bluray://');
+    _discMenu = false;
+    // A title chosen on the previous disc would override the location.
+    await _native.setProperty('options/edition', 'auto');
+    await _applyDeinterlace();
+    if (_disposed || session != _session) return;
     await _player.open(Media(location));
     _sync();
   }
@@ -929,6 +945,138 @@ class MpvBackend extends PlayerBackend {
     await _updateNativeSubtitleVisibility();
   }
 
+  bool _disc = false;
+
+  /// Whether a disc menu is on screen.
+  bool _discMenu = false;
+
+  /// mpv draws the highlighted button of a menu as part of the selected
+  /// subtitle, so the menu needs one that is visible. The menu also chooses
+  /// the languages of the film, which mpv only follows while no track was
+  /// set by hand; so what was set before the menu ends with it.
+  Future<void> _onDiscMenu(bool active) async {
+    if (_disposed || !_disc || active == _discMenu) return;
+    _discMenu = active;
+    _ended = false;
+    _sync();
+    try {
+      if (active) {
+        await _native.setProperty('sid', 'auto');
+        await _native.setProperty('aid', 'auto');
+      }
+      await _updateNativeSubtitleVisibility();
+    } catch (error) {
+      if (!_disposed) debugPrint('Could not show the disc menu: $error');
+    }
+  }
+
+  /// Titles from mpv's `edition-list` of a disc. mpv numbers them from 0,
+  /// writes the length into the name, and adds the menu at the end.
+  @visibleForTesting
+  static List<PlayerDiscTitle> discTitles(Object? editions) => [
+    if (editions is List)
+      for (final edition in editions)
+        if (edition case {'id': final int id})
+          _discTitle(id, edition['title'] as String? ?? ''),
+  ];
+
+  static final _discTitleLength = RegExp(
+    r'\((\d+):(\d{2}):(\d{2})(?:\.(\d{3}))?\)\s*$',
+  );
+
+  static PlayerDiscTitle _discTitle(int id, String title) {
+    if (title == 'Disc Menu') return PlayerDiscTitle(id: id, isMenu: true);
+    final length = _discTitleLength.firstMatch(title);
+    final name = length == null
+        ? title.trim()
+        : title.substring(0, length.start).trim();
+    return PlayerDiscTitle(
+      id: id,
+      // "title: 1" only repeats the number.
+      name: name.isEmpty || RegExp(r'^title:? *\d+$').hasMatch(name)
+          ? null
+          : name,
+      duration: length == null
+          ? Duration.zero
+          : Duration(
+              hours: int.parse(length[1]!),
+              minutes: int.parse(length[2]!),
+              seconds: int.parse(length[3]!),
+              milliseconds: int.parse(length[4] ?? '0'),
+            ),
+    );
+  }
+
+  @override
+  Future<PlayerDiscState?> getDiscState() async {
+    if (_disposed || !_opened || !_disc) return null;
+    final titles = discTitles(jsonDecode(await getProperty('edition-list')));
+    if (titles.isEmpty) return null;
+    return PlayerDiscState(
+      titles: titles,
+      // `edition` is the requested title; the disc itself can move on.
+      current: int.tryParse(await getProperty('current-edition')),
+      menuActive: await getProperty('disc-menu-active') == 'yes',
+    );
+  }
+
+  @override
+  Future<void> setDiscTitle(int id) async {
+    final state = await getDiscState();
+    if (state == null) throw StateError('No disc is playing');
+    _ended = false;
+    if (!state.titles.any((title) => title.id == id && title.isMenu)) {
+      return _native.setProperty('edition', '$id');
+    }
+    // Discs can lack either menu, and mpv does not report that.
+    for (final menu in ['title-menu', 'menu']) {
+      await _native.command(['discnav', menu]);
+      for (var i = 0; i < 10; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        if (_disposed || !_opened) return;
+        if (await getProperty('disc-menu-active') == 'yes') return;
+      }
+    }
+  }
+
+  @override
+  Future<void> sendDiscAction(PlayerDiscAction action) =>
+      _native.command(['discnav', action.name]);
+
+  @override
+  bool get supportsDiscPointer => true;
+
+  @override
+  Future<void> sendDiscPointer(Offset position, {bool click = false}) =>
+      _native.command([
+        'discnav',
+        click ? 'mouse-click' : 'mouse-move',
+        '${position.dx.clamp(0.0, 1.0)}',
+        '${position.dy.clamp(0.0, 1.0)}',
+      ]);
+
+  PlayerDeinterlace? _deinterlace;
+
+  @override
+  bool get supportsDeinterlace => true;
+
+  @override
+  Future<void> setDeinterlace(PlayerDeinterlace mode) async {
+    _deinterlace = mode;
+    await _ready;
+    if (!_disposed) await _applyDeinterlace();
+  }
+
+  /// Files can be marked as interlaced by mistake, so without a choice only
+  /// discs are deinterlaced.
+  Future<void> _applyDeinterlace() =>
+      _native.setProperty('deinterlace', switch (_deinterlace) {
+        PlayerDeinterlace.on => 'yes',
+        PlayerDeinterlace.off => 'no',
+        PlayerDeinterlace.auto => 'auto',
+        null => _disc ? 'auto' : 'no',
+      });
+
   Future<void> _updateNativeSubtitleVisibility() async {
     if (_disposed) return;
     // media_kit's Flutter subtitle overlay handles text, but has no bitmap
@@ -957,7 +1105,10 @@ class MpvBackend extends PlayerBackend {
     if (!_disposed) {
       await _native.setProperty(
         'sub-visibility',
-        (bitmap || _experimentalMacOSSurface != null || nativeDesktopWindow)
+        (bitmap ||
+                _discMenu ||
+                _experimentalMacOSSurface != null ||
+                nativeDesktopWindow)
             ? 'yes'
             : 'no',
       );

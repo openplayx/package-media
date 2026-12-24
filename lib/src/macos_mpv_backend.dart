@@ -115,6 +115,9 @@ class MacOSMpvBackend extends PlayerBackend {
           },
         );
         _inner!.addListener(_forward);
+        if (_deinterlace case final mode?) {
+          unawaited(_inner!.setDeinterlace(mode).catchError((Object _) {}));
+        }
         _current.value = _inner;
         _timer = Timer.periodic(const Duration(seconds: 1), (_) {
           unawaited(_sample());
@@ -270,6 +273,30 @@ class MacOSMpvBackend extends PlayerBackend {
   @override
   Future<void> setSubtitleDelay(Duration delay) =>
       _active.setSubtitleDelay(delay);
+  @override
+  Future<PlayerDiscState?> getDiscState() =>
+      _inner?.getDiscState() ?? Future<PlayerDiscState?>.value();
+  @override
+  Future<void> setDiscTitle(int id) => _active.setDiscTitle(id);
+  @override
+  Future<void> sendDiscAction(PlayerDiscAction action) =>
+      _active.sendDiscAction(action);
+  @override
+  bool get supportsDiscPointer => _inner?.supportsDiscPointer ?? false;
+  @override
+  Future<void> sendDiscPointer(Offset position, {bool click = false}) =>
+      _active.sendDiscPointer(position, click: click);
+
+  /// Kept here as well, so an engine created for later media gets it.
+  PlayerDeinterlace? _deinterlace;
+  @override
+  bool get supportsDeinterlace => _inner?.supportsDeinterlace ?? false;
+  @override
+  Future<void> setDeinterlace(PlayerDeinterlace mode) async {
+    _deinterlace = mode;
+    await _inner?.setDeinterlace(mode);
+  }
+
   @override
   Future<Uint8List> takeSnapshot() => _active.takeSnapshot();
   @override
