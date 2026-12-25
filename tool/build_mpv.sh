@@ -45,6 +45,9 @@ case "$target" in windows-*)
     { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d ' ' -f 1)" ;;
 esac
 # opx:windows-only-end
+# opx:linux-only-begin
+case "$target/${OPX_MPV_WAYLAND:-0}" in linux-*/1) fingerprint="$fingerprint-wayland" ;; esac
+# opx:linux-only-end
 # Windows: libmpv staged inside libs/media_kit_libs_windows_video (its CMake
 # looks there; see below).
 stage_windows() {
@@ -392,6 +395,25 @@ case "$target" in
     fi
     ;;
 esac
+# opx:linux-only-begin (not part of other targets' SDK recipe, see build's sdk.py)
+# The build says which outputs libmpv has, not the packages that happen to be
+# installed: the player's native Wayland window played sound with a black
+# picture on a libmpv that had silently been built without it.
+if [[ "$target" = linux-* ]]; then
+  case "${OPX_MPV_WAYLAND:-0}" in
+    1)
+      for package in shaderc vulkan wayland-client; do
+        pkg-config --exists "$package" || { echo "OPX_MPV_WAYLAND=1 needs $package (pkg-config)" >&2; exit 1; }
+      done ;;
+    0)
+      placebo_gpu=(-Dvulkan=disabled -Dd3d11=disabled -Dshaderc=disabled)
+      mpv_vulkan=disabled
+      platform_options=(-Degl=enabled -Dpulse=enabled -Dalsa=enabled -Dx11=disabled
+        -Dwayland=disabled -Ddrm=disabled -Dgbm=disabled -Dvaapi=disabled -Dvdpau=disabled) ;;
+    *) echo "OPX_MPV_WAYLAND must be 0 or 1" >&2; exit 2 ;;
+  esac
+fi
+# opx:linux-only-end
 meson_build libplacebo "$placebo" "${placebo_gpu[@]}" -Dopengl=enabled \
   -Dglslang=disabled -Dlcms=disabled -Ddovi=enabled -Dlibdovi=disabled \
   -Dxxhash=disabled -Dunwind=disabled -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false
