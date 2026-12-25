@@ -314,9 +314,15 @@ class MpvBackend extends PlayerBackend {
     }
   }
 
+  /// Call right before this isolate shuts down: players that are not closed
+  /// yet stop calling back into it. Synchronous, and never waits for libmpv.
+  static void detachAll() => NativePlayer.detachAll();
+
   static bool _initialized = false;
   static void _ensureInitialized() {
     if (_initialized) return;
+    // Each player window has its own engine.
+    NativePlayer.referenceScope = '${PlatformDispatcher.instance.engineId ?? ''}';
     MediaKit.ensureInitialized();
     _initialized = true;
   }
