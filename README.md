@@ -182,8 +182,8 @@ macOS/Linux/Windows builds statically include pinned libbluray 1.5.0 (with libud
 libdvdread 7.1.1 and libdvdnav 7.0.0 for unencrypted local discs: title selection and DVD menus (keys and pointer;
 `example/integration_test/disc_menu_test.dart`, disc from `tool/make_menu_dvd.sh`).
 A DVD with a menu starts with what the disc plays first, one without starts with its longest title.
-`tool/patches/dvd-menu-buttons.patch` shows the selected button on discs where mpv does not;
-`tool/build_mpv.sh` applies it on Windows only, as the other platforms need new SDKs for it.
+`tool/patches/dvd-menu-buttons.patch` shows the selected button on discs where mpv does not,
+`tool/patches/still-menu-seek.patch` keeps seeks of a film after a still menu in sync.
 BD-J menus and decryption libraries are not bundled. On Windows a CSS-scrambled
 DVD is reported as failed, so the router tries libVLC. Linux runtime and other
 platforms need their own verification. Sources/checksums are in
