@@ -59,6 +59,11 @@ def prepare(output: Path):
                      + ('16' if transfer == 'smpte2084' else '18'),
                      '-tag:v', 'hvc1', '-color_primaries', 'bt2020', '-color_trc', transfer,
                      '-colorspace', 'bt2020nc']
+        if name == 'sdr-landscape':
+            # With sound: mpv goes on with the audio alone when it finds no
+            # video output, but reports an error for a silent video.
+            source += ['-f', 'lavfi', '-i', 'sine=frequency=440:duration=4']
+            codec += ['-c:a', 'aac']
         subprocess.run(['ffmpeg', '-v', 'error', *source, '-vf', filters,
                         *codec, '-y', str(path)], check=True)
         if transfer:
@@ -77,7 +82,7 @@ def prepare(output: Path):
         path = output / f'rotate-{angle}.mp4'
         subprocess.run(['ffmpeg', '-v', 'error', '-display_rotation', str(angle),
                         '-i', str(output/'sdr-landscape.mp4'),
-                        '-c', 'copy', '-y', str(path)], check=True)
+                        '-c', 'copy', '-an', '-y', str(path)], check=True)
         probe = json.loads(subprocess.check_output(['ffprobe', '-v', 'error',
             '-select_streams', 'v:0', '-show_entries', 'stream_side_data', '-of', 'json', str(path)]))
         rotations_found = [s.get('rotation') for s in probe['streams'][0].get('side_data_list', [])]

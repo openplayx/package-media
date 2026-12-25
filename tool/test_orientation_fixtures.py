@@ -32,6 +32,11 @@ class OrientationFixturesTest(unittest.TestCase):
         for case in self.cases:
             self.assertGreater((self.output/f"{case['id']}-reference.png").stat().st_size, 100)
 
+    def test_the_landscape_case_has_sound(self):
+        streams = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-show_streams',
+                             '-of', 'json', str(self.output/'sdr-landscape.mp4')]))['streams']
+        self.assertEqual([s['codec_type'] for s in streams], ['video', 'audio'])
+
     def test_container_rotation_is_real_not_an_ignored_metadata_tag(self):
         for angle in [90, 180, 270]:
             with self.subTest(angle=angle):

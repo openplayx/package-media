@@ -12,14 +12,12 @@ import 'hdr_policy.dart';
 import 'mpv_backend.dart';
 
 /// Select native HDR-capable output where the platform provides it. iOS/tvOS
-/// use their GLES/IOSurface bridge, and Wayland uses a native video window.
-/// Windows renders through the Flutter texture to keep video with its controls.
-PlayerBackend createMpvBackend() => Platform.isMacOS
-    ? MacOSMpvBackend()
-    : MpvBackend(
-        nativeDesktopWindow:
-            Platform.isLinux && Platform.environment['WAYLAND_DISPLAY'] != null,
-      );
+/// use their GLES/IOSurface bridge. Windows and Linux (X11 and Wayland) render
+/// through the Flutter texture to keep video with its controls; the separate
+/// window of [MpvBackend.nativeDesktopWindow] is opt-in, as it needs a libmpv
+/// with Vulkan and Wayland, which the shipped one does not have.
+PlayerBackend createMpvBackend() =>
+    Platform.isMacOS ? MacOSMpvBackend() : MpvBackend();
 
 /// A single native Cocoa callback context is supported by the bundled mpv.
 /// The engine router sends simultaneous players to VLC to avoid sharing

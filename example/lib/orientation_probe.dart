@@ -42,6 +42,10 @@ Future<void> runOrientationProbe(
     )) {
       final backend = switch (engine) {
         'auto' => RoutedPlayerBackend(),
+        // A libmpv without Wayland and Vulkan cannot open this output.
+        'no-output' => RoutedPlayerBackend(
+          createMpv: () => MpvBackend(nativeDesktopWindow: true),
+        ),
         'mpv-texture' => MpvBackend(mpvOptions: {'ao': 'null'}),
         'vlc' => LibVlcBackend(),
         _ => throw ArgumentError('Unknown orientation engine $engine'),
@@ -66,6 +70,10 @@ Future<void> runOrientationProbe(
           await Future<void>.delayed(const Duration(milliseconds: 100));
           await settle();
           if (backend.value.status == PlaybackStatus.error) break;
+        }
+        if (engine == 'no-output' &&
+            !(backend as RoutedPlayerBackend).fellBack) {
+          throw StateError('Kept an engine without a video output');
         }
         if (backend.value.position.inMilliseconds < 1500) {
           throw StateError('Playback did not advance: ${backend.value.status}');

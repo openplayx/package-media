@@ -13,7 +13,7 @@ reported separately; a 10-bit source or HDR-capable display alone is insufficien
 | Android | Native SurfaceView / hybrid composition, RGB10_A2 EGL BT.2020 PQ | API 28+, HDR10 display capability, reported luminance, 10-bit EGL configuration and PQ extension; old native SDKs or unsupported devices retain SDR textures |
 | macOS | Native Cocoa floating-point EDR layer | Existing default implementation below |
 | Windows | Independent gpu-next / D3D11 video window | Rebuild libmpv with shaderc, SPIRV-Cross and D3D11; enable HDR in Windows; native display determines HDR/SDR output |
-| Linux / Wayland | Independent gpu-next / Vulkan Wayland window | Rebuild libmpv with Vulkan, shaderc and Wayland; HDR/color-management support in the compositor and display required |
+| Linux / Wayland | SDR texture, as on X11. Opt-in: independent gpu-next / Vulkan Wayland window (`MpvBackend(nativeDesktopWindow: true)`) | The window needs libmpv built with Vulkan, shaderc and Wayland, which the shipped one is not; HDR/color-management support in the compositor and display required |
 | Linux / X11 | Existing SDR texture with explicit fallback reporting | No generic X11 HDR signalling is claimed |
 
 The desktop native-window mode was explicitly selected for this implementation.
@@ -42,8 +42,9 @@ On native MSYS2/MinGW install shaderc and SPIRV-Cross; cross-builds may specify
 `OPX_DESKTOP_HDR_PKGCONFIG` pointing to the target `.pc` files. The existing DLL
 import audit still rejects unbundled DLL dependencies, so static shader libraries
 are required unless packaging is extended. Linux needs Vulkan/shaderc development
-packages, Wayland client/scanner >=1.23 and wayland-protocols >=1.38. Builds fail on
-missing dependencies rather than shipping an apparently HDR-enabled SDR backend.
+packages, Wayland client/scanner >=1.23 and wayland-protocols >=1.38; without them
+the build leaves these outputs out. When libmpv cannot open a video output on Linux
+or Windows, the media fails over to libVLC instead of playing sound with a black picture.
 
 HDR10/HLG output is distinct from full Dolby Vision or HDR10+ dynamic-metadata
 support. The new mobile paths do not certify those dynamic formats. iOS PiP keeps

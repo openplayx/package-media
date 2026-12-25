@@ -159,9 +159,12 @@ class MpvBackend extends PlayerBackend {
           }),
         );
       }),
-      _player.stream.log.listen(
-        (log) => _softwareReason.add(log.prefix, log.text),
-      ),
+      _player.stream.log.listen((log) {
+        _softwareReason.add(log.prefix, log.text);
+        if (isVideoOutputFailure(log.prefix, log.level, log.text)) {
+          _onVideoOutputFailure();
+        }
+      }),
       _player.stream.error.listen((message) {
         // Decoder log errors can recover (e.g. AC3 after a DVD cell seek).
         // Our media_kit fork reports fatal MPV_EVENT_END_FILE errors with
@@ -179,6 +182,26 @@ class MpvBackend extends PlayerBackend {
   }
 
   final bool nativeDesktopWindow;
+
+  /// Whether an mpv log line says that no video output could be opened. mpv
+  /// then drops the video and goes on with the audio, without an error event.
+  @visibleForTesting
+  static bool isVideoOutputFailure(String prefix, String level, String text) =>
+      prefix == 'cplayer' &&
+      level == 'fatal' &&
+      text.startsWith('Error opening/initializing the selected video_out');
+
+  /// Fails a media that would play as sound with a black picture, so that the
+  /// router tries the other engine. Only on the desktops that keep one output
+  /// for the whole playback: mobile systems take it away in the background.
+  void _onVideoOutputFailure() {
+    if (_disposed || !_opened || _error) return;
+    if (!Platform.isLinux && !Platform.isWindows) return;
+    if (_player.state.position > Duration.zero) return;
+    _error = true;
+    _sync();
+    unawaited(_player.stop().catchError((Object _) {}));
+  }
 
   static const _videoChannel = MethodChannel(
     'com.alexmercerind/media_kit_video',
