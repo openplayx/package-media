@@ -4,6 +4,7 @@
 //     --dart-define=OPX_MENU_DVD=/path/to/disc
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,32 @@ void main() {
       if (state != null && test(state)) return state;
     }
     fail('$what: title ${state?.current}, menu ${state?.menuActive}');
+  }
+
+  // The menu and the film share a subpicture stream but not the palette: the
+  // film's subtitle must not get the yellow of the menu's buttons.
+  Future<void> expectWhiteSubtitle(WidgetTester tester, MpvBackend b) async {
+    final tracks = jsonDecode(await b.getProperty('track-list')) as List;
+    final track = tracks.cast<Map<String, dynamic>>().singleWhere(
+      (t) => t['type'] == 'sub' && t['src-id'] == 0x21,
+    );
+    await b.setProperty('sid', '${track['id']}');
+    await tester.pump(const Duration(seconds: 2));
+    final color = await tester.runAsync(() async {
+      final png = await b.takeSnapshot(includeSubtitles: true);
+      final codec = await ui.instantiateImageCodec(png);
+      final image = (await codec.getNextFrame()).image;
+      final pixels = (await image.toByteData())!;
+      final x = image.width ~/ 2, y = image.height * 480 ~/ 576;
+      return pixels.getUint32((y * image.width + x) * 4) >> 8;
+    });
+    for (final shift in [16, 8, 0]) {
+      expect(
+        (color! >> shift) & 0xff,
+        greaterThan(230),
+        reason: 'subtitle color ${color.toRadixString(16)}',
+      );
+    }
   }
 
   for (final (name, create) in <(String, PlayerBackend Function())>[
@@ -78,6 +105,7 @@ void main() {
         await b.sendDiscPointer(_title1);
         await b.sendDiscPointer(_title1, click: true);
         await until(tester, b, 'click 1', (s) => s.current == films[0].id);
+        if (b is MpvBackend) await expectWhiteSubtitle(tester, b);
         await b.setDiscTitle(menu);
         await until(tester, b, 'menu again', (s) => s.menuActive);
         await tester.pump(const Duration(seconds: 1));
