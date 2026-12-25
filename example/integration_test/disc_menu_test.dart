@@ -105,7 +105,10 @@ void main() {
         await b.sendDiscPointer(_title1);
         await b.sendDiscPointer(_title1, click: true);
         await until(tester, b, 'click 1', (s) => s.current == films[0].id);
-        if (b is MpvBackend) await expectWhiteSubtitle(tester, b);
+        // Only the Windows libmpv has the palette patch so far.
+        if (b is MpvBackend && Platform.isWindows) {
+          await expectWhiteSubtitle(tester, b);
+        }
         await b.setDiscTitle(menu);
         await until(tester, b, 'menu again', (s) => s.menuActive);
         await tester.pump(const Duration(seconds: 1));
