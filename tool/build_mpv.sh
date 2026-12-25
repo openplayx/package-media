@@ -41,7 +41,7 @@ esac
 # opx:apple-mobile-only-end
 # opx:windows-only-begin
 case "$target" in windows-*)
-  fingerprint="$({ echo "$fingerprint"; cat "$root/tool/patches/dvd-menu-buttons.patch"; } |
+  fingerprint="$({ echo "$fingerprint"; cat "$root/tool/patches/dvd-menu-buttons.patch" "$root/tool/patches/still-menu-seek.patch"; } |
     { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d ' ' -f 1)" ;;
 esac
 # opx:windows-only-end
@@ -445,6 +445,7 @@ esac
 # opx:windows-only-begin
 if [[ "$target" = windows-* ]]; then
   git -C "$mpv_src" apply "$root/tool/patches/dvd-menu-buttons.patch"
+  git -C "$mpv_src" apply "$root/tool/patches/still-menu-seek.patch"
 fi
 # opx:windows-only-end
 if ! { meson setup "$(tp "$mpv_build")" "$(tp "$mpv_src")" --cross-file "$(tp "$cross")" --prefix="$(tp "$prefix")" --libdir=lib \
