@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -26,7 +27,7 @@ void main() {
 
   Future<bool> hold(WidgetTester tester, PictureComparison comparison) async {
     bool? held;
-    comparison.hold().then((value) => held = value);
+    unawaited(comparison.hold().then((value) => held = value));
     // The copy is made outside the test's clock, then shown in a frame.
     for (var i = 0; i < 50 && held == null; i++) {
       await tester.runAsync(
@@ -63,7 +64,7 @@ void main() {
     expect(await pixel(tester, const Offset(100, 300)), before);
 
     var done = false;
-    comparison.reveal().then((_) => done = true);
+    unawaited(comparison.reveal().then((_) => done = true));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 750));
     // 800 x 600: the line leans to the right at the top.
@@ -85,7 +86,7 @@ void main() {
     expect(await hold(tester, comparison), isTrue);
     await tester.pumpWidget(app(comparison, after));
     var done = false;
-    comparison.reveal().then((_) => done = true);
+    unawaited(comparison.reveal().then((_) => done = true));
     await tester.pump(const Duration(milliseconds: 100));
     comparison.release();
     await tester.pump();
@@ -108,7 +109,7 @@ void main() {
     await tester.pumpWidget(app(comparison, before));
     expect(await hold(tester, comparison), isTrue);
     var done = false;
-    comparison.reveal().then((_) => done = true);
+    unawaited(comparison.reveal().then((_) => done = true));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpWidget(const SizedBox());
     expect(done, isTrue);
