@@ -31,6 +31,7 @@ import 'nmf_audio.dart';
 import 'protected_audio.dart';
 import 'dvd_menu.dart';
 import 'dvd_scrambling.dart';
+import 'dvd_tracks.dart';
 
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:openplayx_playback/playback.dart';
@@ -132,9 +133,12 @@ class MpvBackend extends PlayerBackend {
     _subscriptions.addAll([
       _player.stream.playing.listen((_) => _sync()),
       _player.stream.completed.listen((done) {
-        // The still picture of a menu ends, the menu waits on.
-        if (done && !_discMenu) _ended = true;
-        _sync();
+        if (done && _disc) {
+          unawaited(_onDiscCompleted());
+        } else {
+          if (done) _ended = true;
+          _sync();
+        }
       }),
       _player.stream.position.listen((_) => _sync()),
       _player.stream.duration.listen((_) => _sync()),
@@ -805,8 +809,9 @@ class MpvBackend extends PlayerBackend {
     }
     // A DVD starts like in any DVD player: with what the disc plays first,
     // which leads to its menu. One without a menu starts with its film.
+    _dvdPath = null;
     if (location.startsWith(dvdPrefix)) {
-      final disc = location.substring(dvdPrefix.length);
+      final disc = _dvdPath = location.substring(dvdPrefix.length);
       if (await hasDvdMenu(disc)) location = 'dvd://menu/$disc';
       if (_disposed || session != _session) return;
     }
@@ -884,15 +889,20 @@ class MpvBackend extends PlayerBackend {
   int? _id(String id) => int.tryParse(id);
 
   @override
-  Future<List<PlayerAudioTrack>> getAudioTracks() async => [
-    for (final t in _player.state.tracks.audio)
-      if (_id(t.id) != null)
-        PlayerAudioTrack(
-          id: _id(t.id)!,
-          name: t.title ?? '',
-          language: t.language,
-        ),
-  ];
+  Future<List<PlayerAudioTrack>> getAudioTracks() async {
+    final dvd = await _dvdStreams('audio');
+    return [
+      for (final t in _player.state.tracks.audio)
+        if (_id(t.id) case final id?)
+          PlayerAudioTrack(
+            id: id,
+            name: t.title ?? '',
+            language: dvd[id]?.language ?? t.language,
+            format: dvd[id]?.format,
+          ),
+    ];
+  }
+
   @override
   Future<void> setAudioTrack(int id) => _player.setAudioTrack(
     _player.state.tracks.audio.firstWhere((t) => t.id == '$id'),
@@ -914,13 +924,14 @@ class MpvBackend extends PlayerBackend {
     } catch (_) {
       // Flags are a hint; tracks are still listed without them.
     }
+    final dvd = await _dvdStreams('sub');
     return [
       for (final t in _player.state.tracks.subtitle)
         if (_id(t.id) case final id?)
           PlayerSubtitleTrack(
             id: id,
             name: t.title ?? '',
-            language: t.language,
+            language: dvd[id]?.language ?? t.language,
             isDefault: flags[id]?['default'] as bool? ?? t.isDefault,
             isForced: flags[id]?['forced'] as bool?,
             isSelected: flags[id]?['selected'] as bool?,
@@ -958,6 +969,54 @@ class MpvBackend extends PlayerBackend {
   /// Whether a disc menu is on screen.
   bool _discMenu = false;
 
+  /// The still picture of a menu ends, the menu waits on. The end can be
+  /// reported before the menu is, so mpv is asked.
+  Future<void> _onDiscCompleted() async {
+    final session = _session;
+    var menu = _discMenu;
+    try {
+      menu = menu || await getProperty('disc-menu-active') == 'yes';
+    } catch (_) {
+      // Without an answer it is the end.
+    }
+    if (_disposed || session != _session) return;
+    if (menu) {
+      unawaited(_onDiscMenu(true));
+    } else if (_player.state.completed) {
+      _ended = true;
+    }
+    _sync();
+  }
+
+  /// Path of the DVD that is playing.
+  String? _dvdPath;
+
+  /// What the DVD says about the streams of the title that is playing, by
+  /// mpv's track id. Empty for other media.
+  Future<Map<int, DvdStream>> _dvdStreams(String type) async {
+    final path = _dvdPath;
+    if (path == null) return const {};
+    try {
+      final title = int.parse(await getProperty('current-edition')) + 1;
+      final streams = await readDvdStreams(path, title);
+      if (streams == null) return const {};
+      final tracks = jsonDecode(await getProperty('track-list')) as List;
+      return {
+        for (final track in tracks.cast<Map<String, dynamic>>())
+          if (track
+              case {
+                'type': final t,
+                'id': final int id,
+                'src-id': final int source,
+              }
+              when t == type)
+            id: ?streams[source & 0xff],
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// mpv draws the highlighted button of a menu as part of the selected
   /// subtitle, so the menu needs one that is visible. The menu also chooses
   /// the languages of the film, which mpv only follows while no track was
@@ -976,6 +1035,16 @@ class MpvBackend extends PlayerBackend {
     } catch (error) {
       if (!_disposed) debugPrint('Could not show the disc menu: $error');
     }
+  }
+
+  /// Local path of the disc folder or image that [uri] may play as a DVD.
+  static String? dvdPath(Uri uri) {
+    if (uri.isScheme('dvd')) return uri.replace(scheme: 'file').toFilePath();
+    if (!uri.isScheme('file')) return null;
+    final path = uri.toFilePath();
+    final name = path.toLowerCase();
+    if (name.endsWith('.ifo')) return resolveIfoDirectory(path);
+    return discImageExtensions.contains(name.split('.').last) ? path : null;
   }
 
   /// Titles from mpv's `edition-list` of a disc. mpv numbers them from 0,

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:openplayx_playback/playback.dart';
 
+import 'dvd_tracks.dart';
 import 'mpv_backend.dart';
 import 'macos_mpv_backend.dart';
 
@@ -273,12 +274,54 @@ class RoutedPlayerBackend extends PlayerBackend {
   @override
   Future<void> setVolume(int volume) => _active.setVolume(volume);
   @override
-  Future<List<PlayerAudioTrack>> getAudioTracks() => _active.getAudioTracks();
+  Future<List<PlayerAudioTrack>> getAudioTracks() async {
+    final tracks = await _active.getAudioTracks();
+    final dvd = await _vlcDvdStreams();
+    if (dvd == null) return tracks;
+    return [
+      for (final t in tracks)
+        PlayerAudioTrack(
+          id: t.id,
+          name: t.name,
+          language: dvd[t.id & 0xff]?.language ?? t.language,
+          format: dvd[t.id & 0xff]?.format,
+        ),
+    ];
+  }
+
+  /// What a DVD played by libVLC says about the streams of the current title.
+  /// libVLC lists the tracks of the menu and of every title set it has played
+  /// in its media information, so its languages cannot be matched to tracks.
+  /// Its track ids end in the stream's number: 0xbd80 is AC-3 stream 0x80.
+  Future<Map<int, DvdStream>?> _vlcDvdStreams() async {
+    final uri = _uri;
+    if (kIsWeb || uri == null || _engine != MediaEngine.vlc) return null;
+    final path = MpvBackend.dvdPath(uri);
+    if (path == null) return null;
+    final title = (await _active.getDiscState())?.current;
+    return title == null ? null : readDvdStreams(path, title);
+  }
+
   @override
   Future<void> setAudioTrack(int id) => _active.setAudioTrack(id);
   @override
-  Future<List<PlayerSubtitleTrack>> getSubtitleTracks() =>
-      _active.getSubtitleTracks();
+  Future<List<PlayerSubtitleTrack>> getSubtitleTracks() async {
+    final tracks = await _active.getSubtitleTracks();
+    final dvd = await _vlcDvdStreams();
+    if (dvd == null) return tracks;
+    return [
+      for (final t in tracks)
+        PlayerSubtitleTrack(
+          id: t.id,
+          name: t.name,
+          language: dvd[t.id & 0xff]?.language ?? t.language,
+          isDefault: t.isDefault,
+          isForced: t.isForced,
+          isSelected: t.isSelected,
+        ),
+    ];
+  }
+
   @override
   Future<void> setSubtitleTrack(int id) => _active.setSubtitleTrack(id);
   @override

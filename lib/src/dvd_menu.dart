@@ -45,35 +45,68 @@ Future<bool> _fileHasMenu(File file) async {
   }
 }
 
-/// Finds the IFO files through the ISO 9660 directory that DVD-Video images
-/// have next to UDF.
 Future<bool> _imageHasMenu(String path) async {
   final input = await File(path).open();
   try {
-    Future<Uint8List> read(int sector, int length) async {
-      await input.setPosition(sector * _sector);
-      return input.read(length);
-    }
-
-    final volume = await read(16, _sector);
-    if (volume.length < _sector ||
-        String.fromCharCodes(volume, 1, 6) != 'CD001') {
-      return false;
-    }
-    final root = _entries(Uint8List.sublistView(volume, 156, 190)).firstOrNull;
-    if (root == null) return false;
-    for (final dir in _entries(await read(root.sector, root.length))) {
-      if (dir.name != 'VIDEO_TS') continue;
-      for (final file in _entries(await read(dir.sector, dir.length))) {
-        if (file.name.endsWith('.IFO') &&
-            ifoHasMenu(await read(file.sector, _sector))) {
-          return true;
-        }
+    await for (final file in _imageFiles(input)) {
+      if (file.name.endsWith('.IFO') &&
+          ifoHasMenu(await _read(input, file.sector, _sector))) {
+        return true;
       }
     }
     return false;
   } finally {
     await input.close();
+  }
+}
+
+/// The contents of the IFO file [name] (upper case) of the DVD-Video at
+/// [path] (disc folder or `.iso` image), or null without one.
+Future<Uint8List?> readIfo(String path, String name) async {
+  if (await FileSystemEntity.isFile(path)) {
+    final input = await File(path).open();
+    try {
+      await for (final file in _imageFiles(input)) {
+        if (file.name != name) continue;
+        return await _read(input, file.sector, file.length);
+      }
+    } finally {
+      await input.close();
+    }
+    return null;
+  }
+  await for (final entry in Directory(path).list()) {
+    if (entry is File && _name(entry.path) == name) return entry.readAsBytes();
+    if (entry is! Directory || _name(entry.path) != 'VIDEO_TS') continue;
+    await for (final file in entry.list()) {
+      if (file is File && _name(file.path) == name) return file.readAsBytes();
+    }
+  }
+  return null;
+}
+
+Future<Uint8List> _read(RandomAccessFile input, int sector, int length) async {
+  await input.setPosition(sector * _sector);
+  return input.read(length);
+}
+
+/// The files of VIDEO_TS, through the ISO 9660 directory that DVD-Video
+/// images have next to UDF.
+Stream<({String name, int sector, int length})> _imageFiles(
+  RandomAccessFile input,
+) async* {
+  final volume = await _read(input, 16, _sector);
+  if (volume.length < _sector ||
+      String.fromCharCodes(volume, 1, 6) != 'CD001') {
+    return;
+  }
+  final root = _entries(Uint8List.sublistView(volume, 156, 190)).firstOrNull;
+  if (root == null) return;
+  for (final dir in _entries(await _read(input, root.sector, root.length))) {
+    if (dir.name != 'VIDEO_TS') continue;
+    yield* Stream.fromIterable(
+      _entries(await _read(input, dir.sector, dir.length)),
+    );
   }
 }
 
