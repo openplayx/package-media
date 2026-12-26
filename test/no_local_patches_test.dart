@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 // Changes to mpv are commits in openplayx/mirror-mpv, not patches here (see
 // CLAUDE.md). These are left until MPV_REVISION moves to a revision that has
-// them (branch opx-next). Only ever remove entries: file -> git blob hash.
+// them (opx-main, e2538baa or later). Only ever remove entries: file -> git blob hash.
 const _pending = {
   'tool/patches/android-egl-hdr.patch':
       '6284055e1f5183a5c27bc01ddca75e97dc20993d',
