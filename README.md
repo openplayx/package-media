@@ -71,7 +71,7 @@ table and the available engines are constructor parameters. Unit tests:
 | `tool/mpv-deps.tsv` | Pinned sources: mpv (`09cf7a11`), libplacebo 7.387.0, libass 0.17.5, freetype, harfbuzz, fribidi, glad, jinja2, markupsafe, fast_float, Vulkan-Headers, libdvdread 7.1.1, libdvdnav 7.0.0, libbluray 1.5.0 |
 | `tool/build_mpv.sh <target>` | Builds the dependencies statically and libmpv as a shared library against package-ffmpeg |
 | `tool/make_mpv_frameworks.sh`, `tool/ensure_mpv_apple.sh` | Universal `Mpv.xcframework` whose FFmpeg references point at package-ffmpeg's frameworks |
-| `tool/patches/` | Source patches applied to mpv |
+| `tool/patches/` | Remaining source patches applied to mpv; new changes are commits in `openplayx/mirror-mpv` |
 | `libs/media_kit_libs_*` | Replacement native library packages for macOS, iOS, tvOS, Android, Linux, and Windows |
 | `formats/` | Sample manifest, unified cross-platform regression baseline (`material-tests.json`, `MATERIAL_TESTS*.md`), and test documentation |
 | `example/` | Host app for the playback tests |

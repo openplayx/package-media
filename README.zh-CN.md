@@ -44,7 +44,7 @@ player.engine;                              // MediaEngine.vlc
 | `tool/mpv-deps.tsv` | 锁定的源码：mpv（`09cf7a11`）、libplacebo 7.387.0、libass 0.17.5、freetype、harfbuzz、fribidi、glad、jinja2、markupsafe、fast_float、Vulkan-Headers、libdvdread 7.1.1、libdvdnav 7.0.0、libbluray 1.5.0 |
 | `tool/build_mpv.sh <目标>` | 静态编译依赖，动态编译 libmpv，链接 package-ffmpeg |
 | `tool/make_mpv_frameworks.sh`、`tool/ensure_mpv_apple.sh` | 生成通用 `Mpv.xcframework`，FFmpeg 引用指向 package-ffmpeg 的框架 |
-| `tool/patches/` | 应用到 mpv 源码的补丁 |
+| `tool/patches/` | 尚未移走的 mpv 源码补丁；新的改动提交到 `openplayx/mirror-mpv` |
 | `libs/media_kit_libs_*` | 替换 media_kit 的各平台原生库包（macOS、iOS、tvOS、Android、Linux、Windows） |
 | `formats/` | 样本清单、跨平台统一回归基线（`material-tests.json`、`MATERIAL_TESTS*.md`）与测试说明 |
 | `example/` | 播放测试的宿主 App |
