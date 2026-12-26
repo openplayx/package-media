@@ -322,7 +322,6 @@ def run_fingerprint(samples: list[dict], platform: str, engine: str, device: str
                ROOT / 'example/integration_test/subtitle_expectations.dart',
                ROOT / 'tool/subtitle_reference.py', ROOT / 'tool/generate_subtitle_sync_assets.py',
                ROOT / 'tool/build_mpv.sh']
-    sources += sorted((ROOT / 'tool/patches').glob('mpv-*.patch'))
     sources += sorted((ROOT / 'tool/native').glob('*.h'))
     media_kit_video_root = ROOT.parent / 'package-media-kit-video'
     sources += sorted(media_kit_video_root.glob('*/Classes/plugin/TextureHW.swift'))

@@ -44,7 +44,6 @@ player.engine;                              // MediaEngine.vlc
 | `tool/mpv-deps.tsv` | 锁定的源码：mpv（`09cf7a11`）、libplacebo 7.387.0、libass 0.17.5、freetype、harfbuzz、fribidi、glad、jinja2、markupsafe、fast_float、Vulkan-Headers、libdvdread 7.1.1、libdvdnav 7.0.0、libbluray 1.5.0 |
 | `tool/build_mpv.sh <目标>` | 静态编译依赖，动态编译 libmpv，链接 package-ffmpeg |
 | `tool/make_mpv_frameworks.sh`、`tool/ensure_mpv_apple.sh` | 生成通用 `Mpv.xcframework`，FFmpeg 引用指向 package-ffmpeg 的框架 |
-| `tool/patches/` | 尚未移走的 mpv 源码补丁；新的改动提交到 `openplayx/mirror-mpv` |
 | `libs/media_kit_libs_*` | 替换 media_kit 的各平台原生库包（macOS、iOS、tvOS、Android、Linux、Windows） |
 | `formats/` | 样本清单、跨平台统一回归基线（`material-tests.json`、`MATERIAL_TESTS*.md`）与测试说明 |
 | `example/` | 播放测试的宿主 App |
@@ -100,7 +99,7 @@ mpv 用空音频输出播放（不出声），用 FFmpeg 的 `astats` 滤镜（�
 
 在 `../test-materials/playback` 运行 `python3 build_advanced.py --tsmuxer /path/to/tsMuxeR --download-dv` 准备已登记的素材，再在本仓库运行 `bash tool/test_advanced.sh`。覆盖 HDR10+、Dolby Vision P5/P8.1/P8.4、完整 Blu-ray/DVD 目录及 Web 基础 MP4。可用 `--only 'advanced-bluray,advanced-dvd'` 只执行目录测试；报告写入 `build/formats/advanced-*`，或由 `OPX_REPORT_DIR` 指定。
 
-macOS/Linux/Windows 的 mpv 构建静态链接固定版本的 libbluray 1.5.0（附带 libudfread）、libdvdread 7.1.1 和 libdvdnav 7.0.0。仅验收未加密本地光盘的主片与 Seek、标题选择和 DVD 菜单（按键与指针；`example/integration_test/disc_menu_test.dart`，测试盘由 `tool/make_menu_dvd.sh` 生成），有菜单的 DVD 从光盘自己的首播内容开始，没有菜单的从最长标题开始；`tool/patches/dvd-menu-buttons.patch` 修正 mpv 在部分光盘上不显示选中按钮的问题，`tool/patches/still-menu-seek.patch` 修正从静止菜单进入正片后跳转时画面落后于声音的问题，`tool/patches/dvd-subtitle-palette.patch`（目前仅 Windows）让字幕使用所属菜单或标题自己的颜色，不提供 BD-J 菜单或解密库；Windows 上遇到 CSS 加密的 DVD 会报告失败，由路由改用 libVLC。其他平台尚未启用这组依赖；Linux 构建与播放需要独立验证。依赖来源和 SHA-256 在 `tool/mpv-deps.tsv`，许可文本在 `LICENSES/`。
+macOS/Linux/Windows 的 mpv 构建静态链接固定版本的 libbluray 1.5.0（附带 libudfread）、libdvdread 7.1.1 和 libdvdnav 7.0.0。仅验收未加密本地光盘的主片与 Seek、标题选择和 DVD 菜单（按键与指针；`example/integration_test/disc_menu_test.dart`，测试盘由 `tool/make_menu_dvd.sh` 生成），有菜单的 DVD 从光盘自己的首播内容开始，没有菜单的从最长标题开始；对 mpv 的改动都是 `openplayx/mirror-mpv` 的 `opx-main` 上的提交，包括：修正部分光盘不显示选中按钮、修正从静止菜单进入正片后跳转时画面落后于声音、让字幕使用所属菜单或标题自己的颜色；不提供 BD-J 菜单或解密库；Windows 上遇到 CSS 加密的 DVD 会报告失败，由路由改用 libVLC。其他平台尚未启用这组依赖；Linux 构建与播放需要独立验证。依赖来源和 SHA-256 在 `tool/mpv-deps.tsv`，许可文本在 `LICENSES/`。
 
 ### 字幕同步回归（ALL-392）
 
