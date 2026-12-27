@@ -155,6 +155,9 @@ class RoutedPlayerBackend extends PlayerBackend {
     if (_highlights) {
       unawaited(_inner!.setHighlights(true).catchError((Object _) {}));
     }
+    if (_smoothMotionModel case final model?) {
+      unawaited(_inner!.setSmoothMotion(model).catchError((Object _) {}));
+    }
     _current.value = _inner;
   }
 
@@ -409,6 +412,18 @@ class RoutedPlayerBackend extends PlayerBackend {
   Future<void> setHighlights(bool enabled) async {
     _highlights = enabled;
     await _inner?.setHighlights(enabled);
+  }
+
+  String? _smoothMotionModel;
+  @override
+  bool get supportsSmoothMotion => _inner?.supportsSmoothMotion ?? false;
+  @override
+  PlayerSmoothMotion get smoothMotion =>
+      _inner?.smoothMotion ?? PlayerSmoothMotion.off;
+  @override
+  Future<void> setSmoothMotion(String? model) async {
+    _smoothMotionModel = model;
+    await _inner?.setSmoothMotion(model);
   }
 
   @override

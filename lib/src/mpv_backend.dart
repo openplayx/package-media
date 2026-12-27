@@ -33,6 +33,7 @@ import 'dvd_menu.dart';
 import 'dvd_scrambling.dart';
 import 'dvd_tracks.dart';
 import 'picture_comparison.dart';
+import 'smooth_motion.dart';
 import 'video_enhancement.dart';
 
 import 'package:media_kit_video/media_kit_video.dart';
@@ -147,7 +148,10 @@ class MpvBackend extends PlayerBackend {
       _player.stream.width.listen((_) => _sync()),
       _player.stream.height.listen((_) => _sync()),
       _player.stream.buffering.listen((_) => _sync()),
-      _player.stream.rate.listen((_) => _sync()),
+      _player.stream.rate.listen((_) {
+        _sync();
+        unawaited(_sampleSmoothMotion());
+      }),
       _player.stream.volume.listen((_) => _sync()),
       _player.stream.videoParams.listen((_) => unawaited(_sampleEnhancement())),
       _player.stream.tracks.listen((_) {
@@ -178,6 +182,7 @@ class MpvBackend extends PlayerBackend {
       unawaited(_sampleReadSpeed());
       unawaited(_sampleVideoOutput());
       unawaited(_sampleEnhancement());
+      unawaited(_sampleSmoothMotion());
     });
   }
 
@@ -322,7 +327,8 @@ class MpvBackend extends PlayerBackend {
   static void _ensureInitialized() {
     if (_initialized) return;
     // Each player window has its own engine.
-    NativePlayer.referenceScope = '${PlatformDispatcher.instance.engineId ?? ''}';
+    NativePlayer.referenceScope =
+        '${PlatformDispatcher.instance.engineId ?? ''}';
     MediaKit.ensureInitialized();
     _initialized = true;
   }
@@ -1428,6 +1434,95 @@ class MpvBackend extends PlayerBackend {
       debugPrint('Could not update the picture enhancement: $error');
     } finally {
       _enhancementBusy = false;
+    }
+  }
+
+  String? _smoothLibrary;
+  bool _smoothChecked = false;
+  String? _smoothModel;
+  PlayerSmoothMotion _smoothMotion = PlayerSmoothMotion.off;
+  Future<void> _smoothChange = Future.value();
+  bool _smoothBusy = false;
+
+  /// Checked when first asked, not with every player: it wakes the GPU.
+  Future<void> _checkSmoothMotion() async {
+    _smoothChecked = true;
+    final library = await SmoothMotion.library();
+    if (_disposed || library == null || library == _smoothLibrary) return;
+    _smoothLibrary = library;
+    notifyListeners();
+  }
+
+  @override
+  bool get supportsSmoothMotion {
+    if (!_smoothChecked) unawaited(_checkSmoothMotion());
+    return _smoothLibrary != null;
+  }
+
+  @override
+  PlayerSmoothMotion get smoothMotion => _smoothMotion;
+
+  @override
+  Future<void> setSmoothMotion(String? model) {
+    final change = _smoothChange.then((_) async {
+      if (model == _smoothModel) return;
+      await _checkSmoothMotion();
+      await _ready;
+      final library = _smoothLibrary;
+      if (_disposed || library == null) return;
+      if (_smoothModel != null) {
+        await _native.command(['vf', 'remove', '@${SmoothMotion.label}']);
+        _smoothModel = null;
+      }
+      if (model != null && !_disposed) {
+        await _native.command([
+          'vf',
+          'add',
+          SmoothMotion.filter(library, model),
+        ]);
+        _smoothModel = model;
+      }
+      _setSmoothMotion(
+        _smoothModel == null
+            ? PlayerSmoothMotion.off
+            : PlayerSmoothMotion.starting,
+      );
+    });
+    _smoothChange = change.catchError((Object _) {});
+    return change;
+  }
+
+  void _setSmoothMotion(PlayerSmoothMotion status) {
+    if (_disposed || status == _smoothMotion) return;
+    _smoothMotion = status;
+    notifyListeners();
+  }
+
+  /// Follows the filter, which starts anew with every media, and rests it
+  /// during faster playback: there are frames enough, and less time for more.
+  Future<void> _sampleSmoothMotion() async {
+    if (_disposed || _smoothBusy || !_opened || _smoothModel == null) return;
+    _smoothBusy = true;
+    try {
+      final status = SmoothMotion.status(
+        await getProperty('vf-metadata/${SmoothMotion.label}'),
+      );
+      if (_disposed || _smoothModel == null || status == null) return;
+      final rest = _player.state.rate > 1;
+      if (rest != (status == PlayerSmoothMotion.paused)) {
+        await _native.command([
+          'vf-command',
+          SmoothMotion.label,
+          'enabled',
+          rest ? 'no' : 'yes',
+        ]);
+      }
+      if (_smoothModel == null) return;
+      _setSmoothMotion(rest ? PlayerSmoothMotion.paused : status);
+    } catch (error) {
+      debugPrint('Could not follow the frame interpolation: $error');
+    } finally {
+      _smoothBusy = false;
     }
   }
 
