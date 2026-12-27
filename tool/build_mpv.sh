@@ -32,7 +32,7 @@ done
 MPV_GIT_URL="${OPX_MPV_GIT_URL:-https://github.com/openplayx/mirror-mpv.git}"
 MPV_REVISION=e2538baa11473ce788d004630b5a88eaf310cfc7
 # opx:linux-x86_64-only-begin (vf_interpolate; drop this at the next common update)
-[ "$target" != linux-x86_64 ] || MPV_REVISION=9e762a66caac374222b933d13d4ae740a32cb8e4
+[ "$target" != linux-x86_64 ] || MPV_REVISION=73cca90911005d7c164d5c5db08753b775a8c0bc
 # opx:linux-x86_64-only-end
 
 fingerprint="$( { echo "$target"; echo "$MPV_REVISION"; cat "$0" "$root/tool/mpv-deps.tsv" "$root/tool/android/mediakitandroidhelper.c"; cat "$ffmpeg/BUILD_FINGERPRINT" 2>/dev/null || true; } |
