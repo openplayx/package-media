@@ -134,6 +134,13 @@ class MacOSMpvBackend extends PlayerBackend {
         if (_highlights) {
           unawaited(_inner!.setHighlights(true).catchError((Object _) {}));
         }
+        if (_volumeLeveling != PlayerVolumeLeveling.off) {
+          unawaited(
+            _inner!
+                .setVolumeLeveling(_volumeLeveling)
+                .catchError((Object _) {}),
+          );
+        }
         _current.value = _inner;
         _timer = Timer.periodic(const Duration(seconds: 1), (_) {
           unawaited(_sample());
@@ -335,6 +342,17 @@ class MacOSMpvBackend extends PlayerBackend {
   Future<void> setHighlights(bool enabled) async {
     _highlights = enabled;
     await _inner?.setHighlights(enabled);
+  }
+
+  PlayerVolumeLeveling _volumeLeveling = PlayerVolumeLeveling.off;
+  @override
+  bool get supportsVolumeLeveling => _inner?.supportsVolumeLeveling ?? false;
+  @override
+  bool get activeVolumeLeveling => _inner?.activeVolumeLeveling ?? false;
+  @override
+  Future<void> setVolumeLeveling(PlayerVolumeLeveling mode) async {
+    _volumeLeveling = mode;
+    await _inner?.setVolumeLeveling(mode);
   }
 
   @override

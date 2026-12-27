@@ -176,6 +176,12 @@ class RoutedPlayerBackend extends PlayerBackend {
     if (_smoothMotionModel case final model?) {
       unawaited(_inner!.setSmoothMotion(model).catchError((Object _) {}));
     }
+    if (_volumeLeveling != PlayerVolumeLeveling.off &&
+        _inner!.supportsVolumeLeveling) {
+      unawaited(
+        _inner!.setVolumeLeveling(_volumeLeveling).catchError((Object _) {}),
+      );
+    }
     _current.value = _inner;
   }
 
@@ -442,6 +448,19 @@ class RoutedPlayerBackend extends PlayerBackend {
   Future<void> setSmoothMotion(String? model) async {
     _smoothMotionModel = model;
     await _inner?.setSmoothMotion(model);
+  }
+
+  PlayerVolumeLeveling _volumeLeveling = PlayerVolumeLeveling.off;
+  @override
+  bool get supportsVolumeLeveling => _inner?.supportsVolumeLeveling ?? false;
+  @override
+  bool get activeVolumeLeveling => _inner?.activeVolumeLeveling ?? false;
+  @override
+  Future<void> setVolumeLeveling(PlayerVolumeLeveling mode) async {
+    _volumeLeveling = mode;
+    if (_inner?.supportsVolumeLeveling ?? false) {
+      await _inner!.setVolumeLeveling(mode);
+    }
   }
 
   @override

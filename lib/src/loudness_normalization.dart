@@ -166,6 +166,11 @@ class LoudnessNormalization {
     this._scan = MpvLoudnessScan.new,
   });
 
+  /// Maximum remote (`http`/`https`) file size eligible for a background
+  /// full-file loudness scan, to avoid double-downloading large streams over
+  /// metered Relay or rate-limited cloud sources.
+  static const maxRemoteScanBytes = 64 * 1024 * 1024;
+
   final Future<String> Function(String) _read;
   final Future<void> Function(double) _apply;
   final LoudnessScan Function(LoudnessTrack) _scan;
@@ -176,11 +181,14 @@ class LoudnessNormalization {
   Uri? _uri;
   LoudnessTrack? _track;
   bool _enabled = false;
+  bool _suspended = false;
   bool _disposed = false;
   double _gain = 0;
   int _revision = 0;
   LoudnessScan? _pending;
   Future<void> _operations = Future.value();
+
+  bool get _active => _enabled && !_suspended;
 
   Future<void> _enqueue(Future<void> Function() op) {
     return _operations = _operations
@@ -191,7 +199,16 @@ class LoudnessNormalization {
   Future<void> setEnabled(bool enabled) {
     if (_enabled == enabled || _disposed) return Future.value();
     _enabled = enabled;
-    return enabled ? refresh() : _reset();
+    return _active ? refresh() : _reset();
+  }
+
+  /// Temporarily suspends static gain and scanning (e.g. while real-time
+  /// dynamic volume leveling is active on the track, to avoid double-gain
+  /// clipping and redundant background decoding).
+  Future<void> setSuspended(bool suspended) {
+    if (_suspended == suspended || _disposed) return Future.value();
+    _suspended = suspended;
+    return _active ? refresh() : _reset();
   }
 
   Future<void> setMedia(Uri? uri) {
@@ -222,7 +239,7 @@ class LoudnessNormalization {
   }
 
   Future<void> refresh() {
-    if (!_enabled || _disposed || _uri == null) return Future.value();
+    if (!_active || _disposed || _uri == null) return Future.value();
     final revision = _revision;
     return _enqueue(() async {
       final uri = _uri;
@@ -232,7 +249,13 @@ class LoudnessNormalization {
       final format = (await _read('audio-out-params/format')).trim();
       final duration = double.tryParse((await _read('duration')).trim());
       final seekable = (await _read('seekable')).trim() == 'yes';
+      final fileSize = uri.scheme == 'file'
+          ? null
+          : int.tryParse((await _read('file-size')).trim());
       if (revision != _revision) return;
+      final remoteAllowed =
+          uri.scheme == 'file' ||
+          (fileSize != null && fileSize > 0 && fileSize <= maxRemoteScanBytes);
       final eligible =
           id != null &&
           id > 0 &&
@@ -240,6 +263,7 @@ class LoudnessNormalization {
           duration.isFinite &&
           duration > 0 &&
           seekable &&
+          remoteAllowed &&
           (layout == 'mono' || layout == 'stereo') &&
           format.isNotEmpty &&
           !format.startsWith('spdif');

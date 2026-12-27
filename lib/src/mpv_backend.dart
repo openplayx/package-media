@@ -18,6 +18,7 @@ import 'package:flutter/services.dart';
 
 import 'hdr_policy.dart';
 import 'loudness_normalization.dart';
+import 'volume_leveling.dart';
 
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
@@ -135,11 +136,18 @@ class MpvBackend extends PlayerBackend {
         'audio-out-params/format',
         'duration',
         'seekable',
+        'file-size',
       ]) {
         await _native.observeProperty(property, (_) async {
           unawaited(_loudness.refresh());
+          if (property == 'aid' || property == 'audio-out-params/format') {
+            unawaited(_volumeLeveling.refresh());
+          }
         });
       }
+      await _native.observeProperty('track-list', (_) async {
+        unawaited(_volumeLeveling.refresh());
+      });
       // A disc changes its subtitle by itself.
       await _native.observeProperty('sid', (_) async {
         if (_disc && _opened) unawaited(_updateNativeSubtitleVisibility());
@@ -383,8 +391,36 @@ class MpvBackend extends PlayerBackend {
         _native.setProperty('volume-gain', gain.toStringAsFixed(2)),
   );
 
+  late final _volumeLeveling = VolumeLeveling(
+    read: (property) async {
+      try {
+        return await _native.getProperty(property);
+      } catch (_) {
+        return '';
+      }
+    },
+    command: (args) async {
+      await _ready;
+      if (!_disposed) await _native.command(args);
+    },
+    onActiveChanged: (active) {
+      unawaited(_loudness.setSuspended(active));
+      if (!_disposed) notifyListeners();
+    },
+  );
+
   Future<void> setLoudnessNormalization(bool enabled) =>
       _disposed ? Future.value() : _loudness.setEnabled(enabled);
+
+  @override
+  bool get supportsVolumeLeveling => true;
+
+  @override
+  bool get activeVolumeLeveling => _volumeLeveling.isActive;
+
+  @override
+  Future<void> setVolumeLeveling(PlayerVolumeLeveling mode) =>
+      _disposed ? Future.value() : _volumeLeveling.setMode(mode);
 
   bool _opened = false;
   bool _seekFromStart = false;
@@ -729,6 +765,7 @@ class MpvBackend extends PlayerBackend {
     _softwareReason.reset();
     final session = ++_session;
     await _loudness.setMedia(null);
+    await _volumeLeveling.setOpened(false);
     if (_disposed || session != _session) return;
     _readSpeedMBps = null;
     _opened = true;
@@ -895,6 +932,10 @@ class MpvBackend extends PlayerBackend {
     await _applyDeinterlace();
     if (_disposed || session != _session) return;
     await _player.open(Media(location));
+    if (!_disposed && session == _session) {
+      await _volumeLeveling.setOpened(true);
+      unawaited(_volumeLeveling.refresh());
+    }
     if (!_disposed &&
         session == _session &&
         !_disc &&
@@ -926,6 +967,7 @@ class MpvBackend extends PlayerBackend {
   Future<void> stop() async {
     _endComparison();
     await _loudness.setMedia(null);
+    await _volumeLeveling.setOpened(false);
     await _player.stop();
     _opened = false;
     _ended = false;
@@ -995,10 +1037,12 @@ class MpvBackend extends PlayerBackend {
   Future<void> setAudioTrack(int id) async {
     final track = _player.state.tracks.audio.firstWhere((t) => t.id == '$id');
     await _loudness.invalidateTrack();
+    await _volumeLeveling.invalidateTrack();
     try {
       await _player.setAudioTrack(track);
     } finally {
       unawaited(_loudness.refresh());
+      unawaited(_volumeLeveling.refresh());
     }
   }
 
@@ -1995,6 +2039,7 @@ class MpvBackend extends PlayerBackend {
     _tempSubtitles.clear();
     _closing = () async {
       await _loudness.dispose();
+      await _volumeLeveling.dispose();
       await _player.dispose();
       await _gcAudio?.close();
       _gcAudio = null;
