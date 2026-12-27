@@ -59,8 +59,7 @@ void main() {
         'SMOOTH fps $fps drops $drops avsync ${await number('avsync')} '
         '${await backend.getProperty('vf-metadata/openplayx-smooth')}',
       );
-      // Dropped frames are only printed: where Flutter gives no EGL context the
-      // picture is drawn by the CPU, which also drops them at a native 60 fps.
+      // Dropped frames are only printed: a busy device has some.
       // 60, or 48 while something else uses the device.
       final goal = await number('vf-metadata/openplayx-smooth/fps');
       expect(goal, greaterThan(47));
