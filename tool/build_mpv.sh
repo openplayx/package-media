@@ -31,9 +31,18 @@ done
 
 MPV_GIT_URL="${OPX_MPV_GIT_URL:-https://github.com/openplayx/mirror-mpv.git}"
 MPV_REVISION=e2538baa11473ce788d004630b5a88eaf310cfc7
+# opx:linux-x86_64-only-begin (vf_interpolate; drop this at the next common update)
+[ "$target" != linux-x86_64 ] || MPV_REVISION=b864d225b6160b2c2894427daca7b58fb815d32e
+# opx:linux-x86_64-only-end
 
 fingerprint="$( { echo "$target"; echo "$MPV_REVISION"; cat "$0" "$root/tool/mpv-deps.tsv" "$root/tool/android/mediakitandroidhelper.c"; cat "$ffmpeg/BUILD_FINGERPRINT" 2>/dev/null || true; } |
   { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d ' ' -f 1)"
+# opx:linux-x86_64-only-begin
+if [ "$target" = linux-x86_64 ]; then
+  fingerprint="$( { echo "$fingerprint"; cat "$root/tool/build_interpolation.sh" "$root"/native/interpolation/*.* "$root"/native/interpolation/shaders/*; } |
+    sha256sum | cut -d ' ' -f 1)"
+fi
+# opx:linux-x86_64-only-end
 # opx:linux-only-begin
 case "$target/${OPX_MPV_WAYLAND:-0}" in linux-*/1) fingerprint="$fingerprint-wayland" ;; esac
 # opx:linux-only-end
@@ -496,6 +505,9 @@ if [[ "$target" = linux-* ]]; then
   mkdir -p "$prefix/bundle"
   cp -L "$prefix/lib/libmpv.so.2" "$prefix/bundle/libmpv.so.2"
 fi
+# opx:linux-x86_64-only-begin
+[ "$target" != linux-x86_64 ] || bash "$root/tool/build_interpolation.sh" "$prefix/bundle"
+# opx:linux-x86_64-only-end
 if [[ "$target" = android-* ]]; then
   # media_kit loads libmpv.so and its JNI helper from the APK.
   # mpv names the library libmpv.so on Android (no versioned soname).

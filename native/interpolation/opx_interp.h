@@ -37,6 +37,8 @@ typedef struct opx_interp_frame {
 } opx_interp_frame;
 
 OPX_INTERP_API int opx_interp_abi(void);
+// 1 with a GPU that can do it. Says nothing about its speed.
+OPX_INTERP_API int opx_interp_available(void);
 // NULL without a GPU that can do it (software renderers do not count) or when
 // loading fails; `error` then says why.
 OPX_INTERP_API opx_interp *opx_interp_create(const opx_interp_config *config, char *error, size_t error_size);

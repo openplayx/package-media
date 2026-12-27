@@ -70,6 +70,7 @@ table and the available engines are constructor parameters. Unit tests:
 | `lib/` | `RoutedPlayerBackend` and `EngineRouter`; `MpvBackend` (media_kit) implementing `PlayerBackend`; re-exports the contract and `LibVlcBackend` |
 | `tool/mpv-deps.tsv` | Pinned sources: mpv (`09cf7a11`), libplacebo 7.387.0, libass 0.17.5, freetype, harfbuzz, fribidi, glad, jinja2, markupsafe, fast_float, Vulkan-Headers, libdvdread 7.1.1, libdvdnav 7.0.0, libbluray 1.5.0 |
 | `tool/build_mpv.sh <target>` | Builds the dependencies statically and libmpv as a shared library against package-ffmpeg |
+| `native/interpolation/`, `tool/build_interpolation.sh` | Frame interpolation (RIFE v4 on Vulkan with a pinned ncnn), the library that mpv's `vf_interpolate` loads. x86_64 Linux only; built with libmpv and put next to it. The network descriptions are inside, the weights are not. `opx_interp_check` compares computed frames with real ones |
 | `tool/make_mpv_frameworks.sh`, `tool/ensure_mpv_apple.sh` | Universal `Mpv.xcframework` whose FFmpeg references point at package-ffmpeg's frameworks |
 | `libs/media_kit_libs_*` | Replacement native library packages for macOS, iOS, tvOS, Android, Linux, and Windows |
 | `formats/` | Sample manifest, unified cross-platform regression baseline (`material-tests.json`, `MATERIAL_TESTS*.md`), and test documentation |

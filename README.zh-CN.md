@@ -43,6 +43,7 @@ player.engine;                              // MediaEngine.vlc
 | `lib/` | `RoutedPlayerBackend` 和 `EngineRouter`；基于 media_kit 实现 `PlayerBackend` 的 `MpvBackend`；同时导出接口和 `LibVlcBackend` |
 | `tool/mpv-deps.tsv` | 锁定的源码：mpv（`09cf7a11`）、libplacebo 7.387.0、libass 0.17.5、freetype、harfbuzz、fribidi、glad、jinja2、markupsafe、fast_float、Vulkan-Headers、libdvdread 7.1.1、libdvdnav 7.0.0、libbluray 1.5.0 |
 | `tool/build_mpv.sh <目标>` | 静态编译依赖，动态编译 libmpv，链接 package-ffmpeg |
+| `native/interpolation/`、`tool/build_interpolation.sh` | 补帧（用固定版本的 ncnn 在 Vulkan 上运行 RIFE v4），即 mpv 的 `vf_interpolate` 加载的库。仅 x86_64 Linux，随 libmpv 一起编译并放在它旁边。库内含网络描述，不含权重。`opx_interp_check` 用真实帧核对算出的帧 |
 | `tool/make_mpv_frameworks.sh`、`tool/ensure_mpv_apple.sh` | 生成通用 `Mpv.xcframework`，FFmpeg 引用指向 package-ffmpeg 的框架 |
 | `libs/media_kit_libs_*` | 替换 media_kit 的各平台原生库包（macOS、iOS、tvOS、Android、Linux、Windows） |
 | `formats/` | 样本清单、跨平台统一回归基线（`material-tests.json`、`MATERIAL_TESTS*.md`）与测试说明 |

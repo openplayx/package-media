@@ -1,4 +1,4 @@
-// rife implemented with ncnn library
+// From rife-ncnn-vulkan (MIT, Copyright (c) 2020 nihui), see LICENSES/rife-ncnn-vulkan-LICENSE.
 
 #ifndef RIFE_OPS_H
 #define RIFE_OPS_H
@@ -21,7 +21,6 @@ public:
 private:
     ncnn::Pipeline* pipeline_warp;
     ncnn::Pipeline* pipeline_warp_pack4;
-    ncnn::Pipeline* pipeline_warp_pack8;
 };
 
 #endif // RIFE_OPS_H

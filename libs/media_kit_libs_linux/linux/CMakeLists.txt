@@ -41,5 +41,7 @@ target_link_libraries(${PLUGIN_NAME} PRIVATE flutter PkgConfig::GTK)
 set(CMAKE_INSTALL_RPATH "$ORIGIN" PARENT_SCOPE)
 set(CMAKE_BUILD_RPATH "$ORIGIN" PARENT_SCOPE)
 
-# libmpv.so.2 (a real file named by its soname) into the bundle's lib/.
-set(media_kit_libs_linux_bundled_libraries "${OPX_MPV_PREFIX}/bundle/libmpv.so.2" PARENT_SCOPE)
+# libmpv.so.2 (a real file named by its soname) into the bundle's lib/, and on
+# x86_64 the frame interpolation engine that it loads from there.
+file(GLOB OPX_MPV_BUNDLE "${OPX_MPV_PREFIX}/bundle/*.so*")
+set(media_kit_libs_linux_bundled_libraries "${OPX_MPV_BUNDLE}" PARENT_SCOPE)
