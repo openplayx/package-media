@@ -1,0 +1,39 @@
+#version 450
+// The reverse of from_yuv.comp.
+#extension GL_EXT_shader_16bit_storage: require
+#extension GL_EXT_shader_8bit_storage: require
+
+layout (constant_id = 0) const int wide = 0;
+layout (binding = 0) readonly buffer source { sfp rgb[]; };
+layout (binding = 1) writeonly buffer target8 { uint8_t data8[]; };
+layout (binding = 2) writeonly buffer target16 { uint16_t data16[]; };
+layout (push_constant) uniform parameter {
+    int w; int h; int inw; int inh; int incstep;
+    float black; float yscale; float cscale; float center; float kr; float kb; float limit;
+} p;
+
+void store(int i, float value)
+{
+    uint v = uint(clamp(value + 0.5, 0.0, p.limit));
+    if (wide != 0) data16[i] = uint16_t(v); else data8[i] = uint8_t(v);
+}
+vec3 load(int x, int y)
+{
+    int i = clamp(y, 0, p.h - 1) * p.inw + clamp(x, 0, p.w - 1);
+    return vec3(float(buffer_ld1(rgb, i)), float(buffer_ld1(rgb, p.incstep + i)), float(buffer_ld1(rgb, 2 * p.incstep + i)));
+}
+
+void main()
+{
+    ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+    if (pos.x >= p.w || pos.y >= p.h) return;
+    vec3 weights = vec3(p.kr, 1.0 - p.kr - p.kb, p.kb);
+    store(pos.y * p.w + pos.x, dot(load(pos.x, pos.y), weights) * p.yscale + p.black);
+    if ((pos.x & 1) != 0 || (pos.y & 1) != 0) return;
+    vec3 c = (load(pos.x, pos.y) + load(pos.x, pos.y + 1)) * 0.25
+           + (load(pos.x - 1, pos.y) + load(pos.x + 1, pos.y) + load(pos.x - 1, pos.y + 1) + load(pos.x + 1, pos.y + 1)) * 0.125;
+    float luma = dot(c, weights);
+    int i = p.w * p.h + (pos.y / 2 * ((p.w + 1) / 2) + pos.x / 2) * 2;
+    store(i, (c.b - luma) / (2.0 * (1.0 - p.kb)) * p.cscale + p.center);
+    store(i + 1, (c.r - luma) / (2.0 * (1.0 - p.kr)) * p.cscale + p.center);
+}

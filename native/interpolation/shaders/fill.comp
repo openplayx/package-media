@@ -1,0 +1,8 @@
+#version 450
+layout (binding = 0) writeonly buffer target { sfp data[]; };
+layout (push_constant) uniform parameter { int w; int h; float value; } p;
+void main()
+{
+    ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+    if (pos.x < p.w && pos.y < p.h) buffer_st1(data, pos.y * p.w + pos.x, afp(p.value));
+}

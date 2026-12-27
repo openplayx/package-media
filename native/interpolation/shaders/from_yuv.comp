@@ -1,0 +1,41 @@
+#version 450
+// Packed 4:2:0 (all of Y, then UVUV...) to planar RGB, edges repeated into the padding.
+#extension GL_EXT_shader_16bit_storage: require
+#extension GL_EXT_shader_8bit_storage: require
+
+layout (constant_id = 0) const int wide = 0;
+layout (binding = 0) readonly buffer source8 { uint8_t data8[]; };
+layout (binding = 1) readonly buffer source16 { uint16_t data16[]; };
+layout (binding = 2) writeonly buffer target { sfp rgb[]; };
+layout (push_constant) uniform parameter {
+    int w; int h; int outw; int outh; int outcstep;
+    float black; float yscale; float cscale; float center; float rv; float gu; float gv; float bu;
+} p;
+
+float load(int i) { return wide != 0 ? float(uint(data16[i])) : float(uint(data8[i])); }
+
+void main()
+{
+    ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+    if (pos.x >= p.outw || pos.y >= p.outh) return;
+    int x = min(pos.x, p.w - 1), y = min(pos.y, p.h - 1);
+    int cw = (p.w + 1) / 2, ch = (p.h + 1) / 2;
+    float luma = (load(y * p.w + x) - p.black) * p.yscale;
+
+    // Chroma sits on the left luma sample, vertically between two of them.
+    float cx = float(x) * 0.5, cy = (float(y) - 0.5) * 0.5;
+    int x0 = int(floor(cx)), y0 = int(floor(cy));
+    float fx = cx - float(x0), fy = cy - float(y0);
+    int x1 = min(x0 + 1, cw - 1), y1 = min(y0 + 1, ch - 1);
+    y0 = max(y0, 0);
+    int base = p.w * p.h;
+    vec2 c = vec2(0.0);
+    for (int k = 0; k < 2; k++) {
+        float top = mix(load(base + (y0 * cw + x0) * 2 + k), load(base + (y0 * cw + x1) * 2 + k), fx);
+        float low = mix(load(base + (y1 * cw + x0) * 2 + k), load(base + (y1 * cw + x1) * 2 + k), fx);
+        c[k] = (mix(top, low, fy) - p.center) * p.cscale;
+    }
+    vec3 color = vec3(luma + p.rv * c.y, luma + p.gu * c.x + p.gv * c.y, luma + p.bu * c.x);
+    int i = pos.y * p.outw + pos.x;
+    for (int k = 0; k < 3; k++) buffer_st1(rgb, k * p.outcstep + i, afp(color[k]));
+}
