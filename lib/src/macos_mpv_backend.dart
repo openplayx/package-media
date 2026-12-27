@@ -33,6 +33,13 @@ class MacOSMpvBackend extends PlayerBackend {
   bool _disposed = false, _busy = false, _ownsLease = false, _useEdr = false;
   int _generation = 0;
   int? _targetPeak;
+  bool _normalizeLoudness = false;
+
+  Future<void> setLoudnessNormalization(bool enabled) async {
+    _normalizeLoudness = enabled;
+    await _inner?.setLoudnessNormalization(enabled);
+  }
+
   PlayerVideoOutput _output = const PlayerVideoOutput();
   String? _fallbackReason;
   MpvBackend get _active => _inner ?? (throw StateError('No media opened'));
@@ -113,6 +120,9 @@ class MacOSMpvBackend extends PlayerBackend {
           },
         );
         _inner!.addListener(_forward);
+        if (_normalizeLoudness) {
+          await _inner!.setLoudnessNormalization(true);
+        }
         if (_deinterlace case final mode?) {
           unawaited(_inner!.setDeinterlace(mode).catchError((Object _) {}));
         }

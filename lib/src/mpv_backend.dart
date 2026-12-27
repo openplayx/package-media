@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'hdr_policy.dart';
+import 'loudness_normalization.dart';
 
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
@@ -128,6 +129,17 @@ class MpvBackend extends PlayerBackend {
         // replies below need that loop.
         unawaited(_onDiscMenu(value == 'yes'));
       });
+      for (final property in [
+        'aid',
+        'audio-out-params/channels',
+        'audio-out-params/format',
+        'duration',
+        'seekable',
+      ]) {
+        await _native.observeProperty(property, (_) async {
+          unawaited(_loudness.refresh());
+        });
+      }
       // A disc changes its subtitle by itself.
       await _native.observeProperty('sid', (_) async {
         if (_disc && _opened) unawaited(_updateNativeSubtitleVisibility());
@@ -358,6 +370,22 @@ class MpvBackend extends PlayerBackend {
   late final Future<void> _ready;
   final _subscriptions = <StreamSubscription<Object?>>[];
   NativePlayer get _native => _player.platform as NativePlayer;
+
+  late final _loudness = LoudnessNormalization(
+    read: (property) async {
+      try {
+        return await _native.getProperty(property);
+      } catch (_) {
+        return '';
+      }
+    },
+    apply: (gain) =>
+        _native.setProperty('volume-gain', gain.toStringAsFixed(2)),
+  );
+
+  Future<void> setLoudnessNormalization(bool enabled) =>
+      _disposed ? Future.value() : _loudness.setEnabled(enabled);
+
   bool _opened = false;
   bool _seekFromStart = false;
   late final String _hrSeekDemuxerOffset;
@@ -700,6 +728,8 @@ class MpvBackend extends PlayerBackend {
     await _ready;
     _softwareReason.reset();
     final session = ++_session;
+    await _loudness.setMedia(null);
+    if (_disposed || session != _session) return;
     _readSpeedMBps = null;
     _opened = true;
     _ended = false;
@@ -865,6 +895,14 @@ class MpvBackend extends PlayerBackend {
     await _applyDeinterlace();
     if (_disposed || session != _session) return;
     await _player.open(Media(location));
+    if (!_disposed &&
+        session == _session &&
+        !_disc &&
+        location == target.toString() &&
+        const {'file', 'http', 'https'}.contains(target.scheme)) {
+      await _loudness.setMedia(target);
+      unawaited(_loudness.refresh());
+    }
     _sync();
   }
 
@@ -887,6 +925,7 @@ class MpvBackend extends PlayerBackend {
   @override
   Future<void> stop() async {
     _endComparison();
+    await _loudness.setMedia(null);
     await _player.stop();
     _opened = false;
     _ended = false;
@@ -953,9 +992,16 @@ class MpvBackend extends PlayerBackend {
   }
 
   @override
-  Future<void> setAudioTrack(int id) => _player.setAudioTrack(
-    _player.state.tracks.audio.firstWhere((t) => t.id == '$id'),
-  );
+  Future<void> setAudioTrack(int id) async {
+    final track = _player.state.tracks.audio.firstWhere((t) => t.id == '$id');
+    await _loudness.invalidateTrack();
+    try {
+      await _player.setAudioTrack(track);
+    } finally {
+      unawaited(_loudness.refresh());
+    }
+  }
+
   @override
   Future<List<PlayerSubtitleTrack>> getSubtitleTracks() async {
     // media_kit's tracks lack the forced flag and the selection; mpv's own
@@ -1948,6 +1994,7 @@ class MpvBackend extends PlayerBackend {
     }
     _tempSubtitles.clear();
     _closing = () async {
+      await _loudness.dispose();
       await _player.dispose();
       await _gcAudio?.close();
       _gcAudio = null;

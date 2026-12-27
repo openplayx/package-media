@@ -120,6 +120,23 @@ class RoutedPlayerBackend extends PlayerBackend {
   /// The engine playing the current media (null before [open]).
   MediaEngine? get engine => _engine;
 
+  bool _normalizeLoudness = false;
+
+  Future<void> setLoudnessNormalization(bool enabled) async {
+    _normalizeLoudness = enabled;
+    await _applyLoudnessPreference();
+  }
+
+  Future<void> _applyLoudnessPreference() => switch (_inner) {
+    final MpvBackend backend => backend.setLoudnessNormalization(
+      _normalizeLoudness,
+    ),
+    final MacOSMpvBackend backend => backend.setLoudnessNormalization(
+      _normalizeLoudness,
+    ),
+    _ => Future.value(),
+  };
+
   /// Whether the current media is played by the fallback engine.
   bool get fellBack => _fellBack;
 
@@ -141,6 +158,7 @@ class RoutedPlayerBackend extends PlayerBackend {
     _inner = engine == MediaEngine.mpv ? _createMpv() : _createVlc();
     _engine = engine;
     _inner!.addListener(_forward);
+    if (_normalizeLoudness) await _applyLoudnessPreference();
     if (_subtitleScale != 1 && _inner!.supportsSubtitleScale) {
       unawaited(
         _inner!.setSubtitleScale(_subtitleScale).catchError((Object _) {}),
