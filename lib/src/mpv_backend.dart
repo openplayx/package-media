@@ -24,6 +24,7 @@ import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'software_decoding_reason.dart';
+import 'subtitle_overlay.dart';
 import 'tvos.dart';
 import 'experimental/macos_hdr_surface.dart';
 import 'pgs_mks.dart';
@@ -1958,7 +1959,7 @@ class MpvBackend extends PlayerBackend {
   @override
   Future<int?> pictureInPictureHandle() => _player.handle;
 
-  /// Text subtitles are drawn by media_kit's overlay; mpv draws bitmap ones
+  /// Text subtitles are drawn by [SubtitleOverlay]; mpv draws bitmap ones
   /// (and all of them on the experimental surface), so both get the scale.
   final _subtitleScale = ValueNotifier<double>(1);
 
@@ -1989,31 +1990,49 @@ class MpvBackend extends PlayerBackend {
           ),
         )
       : _experimentalMacOSSurface?.buildView() ??
-            ValueListenableBuilder<double>(
-              valueListenable: _subtitleScale,
-              builder: (context, scale, _) => LayoutBuilder(
-                builder: (context, box) {
-                  _video!.setDisplaySize(
-                    box.biggest *
-                        (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1),
-                  );
-                  return PictureComparisonView(
-                    comparison: _comparison,
-                    child: Video(
-                      controller: _video,
-                      controls: null,
-                      fill: const Color(0xFF000000),
-                      // The app decides about background playback itself: phones
-                      // pause when hidden, but not while the video plays in PiP.
-                      pauseUponEnteringBackgroundMode: false,
-                      subtitleViewConfiguration: SubtitleViewConfiguration(
-                        scale: scale,
+            Stack(
+              fit: StackFit.expand,
+              // Subtitles may reach beyond a small picture in a larger view.
+              clipBehavior: Clip.none,
+              children: [
+                LayoutBuilder(
+                  builder: (context, box) {
+                    _video!.setDisplaySize(
+                      box.biggest *
+                          (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1),
+                    );
+                    return PictureComparisonView(
+                      comparison: _comparison,
+                      child: Video(
+                        controller: _video,
+                        controls: null,
+                        fill: const Color(0xFF000000),
+                        // The app decides about background playback itself:
+                        // phones pause when hidden, but not while the video
+                        // plays in PiP.
+                        pauseUponEnteringBackgroundMode: false,
+                        subtitleViewConfiguration:
+                            const SubtitleViewConfiguration(visible: false),
                       ),
-                    ),
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
+                _buildSubtitles(),
+              ],
             );
+
+  Widget _buildSubtitles() => StreamBuilder<List<String>>(
+    stream: _player.stream.subtitle,
+    initialData: _player.state.subtitle,
+    builder: (context, subtitle) => ListenableBuilder(
+      listenable: Listenable.merge([this, _subtitleScale]),
+      builder: (context, _) => SubtitleOverlay(
+        text: (subtitle.data ?? const []).join('\n'),
+        videoSize: value.videoSize,
+        scale: _subtitleScale.value,
+      ),
+    ),
+  );
 
   Future<void>? _closing;
 

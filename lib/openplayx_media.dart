@@ -9,5 +9,6 @@ export 'package:openplayx_playback/playback.dart';
 export 'src/mpv_backend.dart';
 export 'src/experimental/macos_hdr_surface.dart';
 export 'src/routed_backend.dart';
+export 'src/subtitle_overlay.dart';
 
 export 'src/macos_mpv_backend.dart';
