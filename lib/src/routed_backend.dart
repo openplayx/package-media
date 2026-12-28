@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:openplayx_playback/playback.dart';
 
+import 'data_disc.dart';
 import 'dvd_tracks.dart';
 import 'mpv_backend.dart';
 import 'macos_mpv_backend.dart';
@@ -288,6 +289,19 @@ class RoutedPlayerBackend extends PlayerBackend {
       _fallbackOpened = false;
       _givenUp = null;
       _failed = false;
+      // Both engines would search an installer or backup disc for media for
+      // a long time, only to give up.
+      if (!kIsWeb &&
+          MpvBackend.discImageExtensions.contains(
+            EngineRouter.extensionOf(uri),
+          )) {
+        final data = await isDataDisc(uri);
+        if (_disposed || generation != _generation) return;
+        if (data) {
+          await _inner?.stop();
+          throw const MediaInputUnsupported(MediaInputProblem.dataDisc);
+        }
+      }
       await _switchTo(router.engineFor(uri));
       if (_disposed || generation != _generation) return;
       await _inner!.open(uri);
