@@ -46,6 +46,15 @@ import 'package:openplayx_playback/playback.dart';
 /// contract. libmpv is package-media's own build, linked to package-ffmpeg's
 /// FFmpeg, so it plays what libVLC's bundled FFmpeg cannot (TrueHD, AST, ...).
 class MpvBackend extends PlayerBackend {
+  /// Default libmpv demuxer buffer size (`demuxer-max-bytes` /
+  /// `demuxer-max-back-bytes`). Larger than media_kit's 32 MB default so
+  /// high-bitrate streams (MPEG-2 / 4K) and index-less legacy containers (FLV)
+  /// keep a wider seekable window in cache without re-fetching over LAN.
+  static int get defaultBufferSize =>
+      (Platform.isMacOS || Platform.isWindows || Platform.isLinux)
+          ? 128 * 1024 * 1024
+          : 64 * 1024 * 1024;
+
   /// [mpvOptions] are mpv properties applied before the first media, e.g.
   /// `{'ao': 'null'}` in tests.
   MpvBackend({
@@ -75,6 +84,7 @@ class MpvBackend extends PlayerBackend {
         // Errors and progress come from the streams below.
         // Verbose, as only these messages tell why decoding is in software.
         logLevel: MPVLogLevel.v,
+        bufferSize: defaultBufferSize,
         libass: experimentalMacOSSurface != null || nativeDesktopWindow,
         vo: nativeDesktopWindow
             ? 'gpu-next'
@@ -383,7 +393,7 @@ class MpvBackend extends PlayerBackend {
   late final _loudness = LoudnessNormalization(
     read: (property) async {
       try {
-        return await _native.getProperty(property);
+        return await getProperty(property);
       } catch (_) {
         return '';
       }
@@ -395,7 +405,7 @@ class MpvBackend extends PlayerBackend {
   late final _volumeLeveling = VolumeLeveling(
     read: (property) async {
       try {
-        return await _native.getProperty(property);
+        return await getProperty(property);
       } catch (_) {
         return '';
       }
@@ -1463,7 +1473,12 @@ class MpvBackend extends PlayerBackend {
   Future<void> _changeHighlights(bool on) async {
     if (_disposed || on == _activeHighlights) return;
     _activeHighlights = on;
-    await _video?.setHighlights(on);
+    try {
+      await _video?.setHighlights(on);
+    } on MissingPluginException {
+      // Platforms such as tvOS do not implement VideoOutput.SetHighlights.
+      _activeHighlights = false;
+    }
     if (!_disposed) notifyListeners();
   }
 
@@ -1490,7 +1505,11 @@ class MpvBackend extends PlayerBackend {
       await _native.setProperty(key, value);
     }
     _activeEnhancement = mode;
-    await _video?.setUpscaling(on);
+    try {
+      await _video?.setUpscaling(on);
+    } on MissingPluginException {
+      // Best effort: platforms without native upscaling still apply shaders.
+    }
     if (!_disposed) notifyListeners();
   }
 

@@ -3,6 +3,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit_video/src/video_controller/native_video_controller/real.dart';
 
 void main() {
+  test('the Apple HDR surface only exposes picture controls on iOS', () {
+    const surface = 'com.openplayx/hdr-apple';
+    expect(
+      NativeVideoController.supportsPictureControls('tvos', surface),
+      false,
+    );
+    expect(NativeVideoController.supportsPictureControls('ios', surface), true);
+    expect(NativeVideoController.supportsPictureControls('ios', null), false);
+  });
+
   Size size(Size video, Size? display) =>
       NativeVideoController.outputSize(video, display);
 

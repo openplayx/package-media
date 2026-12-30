@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -83,6 +84,24 @@ void main() {
       await paused.timeout(const Duration(seconds: 3));
       expect(player.state.playing, isFalse);
     });
+
+    test(
+      'custom property observers receive values alongside built-in events',
+      () async {
+        final paused = Completer<void>();
+        final playing = Completer<void>();
+        await player.open(Media(file.path), play: false);
+        await native.observeProperty('pause', (value) async {
+          if (value == 'yes' && !paused.isCompleted) paused.complete();
+          if (value == 'no' && !playing.isCompleted) playing.complete();
+        });
+        await paused.future.timeout(const Duration(seconds: 3));
+
+        await resumeNatively();
+        await playing.future.timeout(const Duration(seconds: 3));
+        await native.unobserveProperty('pause');
+      },
+    );
 
     test(
       'stop ignores pause changes and reopening restores observation',
