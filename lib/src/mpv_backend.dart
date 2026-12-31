@@ -766,6 +766,13 @@ class MpvBackend extends PlayerBackend {
     return parts.length >= 2 ? parts : const [];
   }
 
+  /// Seconds without any data before libmpv gives a connection up. Behind a
+  /// server on this device is a slow or distant source, which that server
+  /// watches and retries itself; five seconds would cut in on its first try.
+  @visibleForTesting
+  static int networkTimeoutFor(Uri uri) =>
+      const {'127.0.0.1', '::1', 'localhost'}.contains(uri.host) ? 30 : 5;
+
   @override
   Future<void> open(Uri uri) async {
     _endComparison();
@@ -846,6 +853,10 @@ class MpvBackend extends PlayerBackend {
         ? 'libgme'
         : (lavfFormatByExtension[ext] ?? '');
     await _native.setProperty('demuxer-lavf-format', lavfFormat);
+    await _native.setProperty(
+      'network-timeout',
+      '${networkTimeoutFor(target)}',
+    );
     // mpv skips avformat_find_stream_info for MP4 by default. FFmpeg then
     // leaves AVFormatContext.start_time unset for leading empty edit lists:
     // time-pos starts at 5s but seeks below 5s use a zero origin. Probe the

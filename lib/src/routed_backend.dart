@@ -195,6 +195,8 @@ class RoutedPlayerBackend extends PlayerBackend {
     if (snapshot.status == PlaybackStatus.playing &&
         snapshot.position > Duration.zero) {
       _started = true;
+      // It plays after all, so what looked like giving up was not.
+      _failed = false;
     }
     // A media that ends before it ever played failed to open (mpv reports a
     // corrupt file as ended before its load error): treat it as an error.

@@ -392,6 +392,33 @@ void main() {
       );
     }
 
+    for (final status in [PlaybackStatus.ended, PlaybackStatus.idle]) {
+      test('a fallback that plays after all is no error ($status)', () async {
+        final b = routed(mpvFails: true, vlcGivesUp: status, failsOn: 'slow');
+        await b.open(Uri.file('/m/slow.mp4'));
+        await pumpEventQueue();
+        created.last.value = const PlayerSnapshot(
+          status: PlaybackStatus.playing,
+        );
+        expect(b.value.status, PlaybackStatus.error, reason: 'still at 0');
+        created.last.value = const PlayerSnapshot(
+          status: PlaybackStatus.playing,
+          position: Duration(milliseconds: 40),
+        );
+        expect(b.value.status, PlaybackStatus.playing);
+        created.last.value = const PlayerSnapshot(status: PlaybackStatus.ended);
+        expect(b.value.status, PlaybackStatus.ended);
+        b.dispose();
+      });
+    }
+
+    test('a source behind the App gets more time than a server', () {
+      int timeout(String uri) => MpvBackend.networkTimeoutFor(Uri.parse(uri));
+      expect(timeout('http://127.0.0.1:5000/film.mkv'), 30);
+      expect(timeout('http://media.example/film.mkv'), 5);
+      expect(timeout('file:///m/film.mkv'), 5);
+    });
+
     test('a media that ends before playing falls back too', () async {
       created = [];
       final b = RoutedPlayerBackend(
