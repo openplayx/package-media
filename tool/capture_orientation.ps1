@@ -30,7 +30,9 @@ if ($script:matching -eq [IntPtr]::Zero) {$script:matching=(Get-Process -Id $Pro
 if ($script:matching -eq [IntPtr]::Zero) {throw 'No visible test window'}
 $rect = New-Object OrientationWindow+Rect
 [void][OrientationWindow]::GetWindowRect($script:matching,[ref]$rect)
-$bitmap = New-Object Drawing.Bitmap ($rect.Right-$rect.Left),($rect.Bottom-$rect.Top)
+# No alpha: in an ARGB bitmap GDI+ turns every #0D0B0C pixel transparent, which
+# looks like white dots in dark pictures (OPENP-365).
+$bitmap = New-Object Drawing.Bitmap ($rect.Right-$rect.Left),($rect.Bottom-$rect.Top),([Drawing.Imaging.PixelFormat]::Format24bppRgb)
 $graphics = [Drawing.Graphics]::FromImage($bitmap)
 try {
  $graphics.CopyFromScreen($rect.Left,$rect.Top,0,0,$bitmap.Size)
