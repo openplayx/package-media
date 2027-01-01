@@ -134,7 +134,7 @@ class MpvBackend extends PlayerBackend {
         await _native.command(['enable-section', 'openplayx-window']);
       }
       for (final entry in mpvOptions.entries) {
-        await _native.setProperty(entry.key, entry.value);
+        await setProperty(entry.key, entry.value);
       }
       await _native.observeProperty('disc-menu-active', (value) async {
         // media_kit's event loop waits for this listener, and the property
@@ -398,8 +398,7 @@ class MpvBackend extends PlayerBackend {
         return '';
       }
     },
-    apply: (gain) =>
-        _native.setProperty('volume-gain', gain.toStringAsFixed(2)),
+    apply: (gain) => setProperty('volume-gain', gain.toStringAsFixed(2)),
   );
 
   late final _volumeLeveling = VolumeLeveling(
@@ -852,30 +851,27 @@ class MpvBackend extends PlayerBackend {
     final lavfFormat = gmeExtensions.contains(ext)
         ? 'libgme'
         : (lavfFormatByExtension[ext] ?? '');
-    await _native.setProperty('demuxer-lavf-format', lavfFormat);
-    await _native.setProperty(
-      'network-timeout',
-      '${networkTimeoutFor(target)}',
-    );
+    await setProperty('demuxer-lavf-format', lavfFormat);
+    await setProperty('network-timeout', '${networkTimeoutFor(target)}');
     // mpv skips avformat_find_stream_info for MP4 by default. FFmpeg then
     // leaves AVFormatContext.start_time unset for leading empty edit lists:
     // time-pos starts at 5s but seeks below 5s use a zero origin. Probe the
     // streams so mpv rebases both playback and seeking to the same timeline.
-    await _native.setProperty(
+    await setProperty(
       'demuxer-lavf-probe-info',
       _lavfProbeInfo ??
           ({'mp4', 'm4v', 'mov', 'qt', 'm4a', '3gp', '3g2'}.contains(ext)
               ? 'yes'
               : 'auto'),
     );
-    await _native.setProperty(
+    await setProperty(
       'hr-seek',
       hrSeekExtensions.contains(ext) ? 'yes' : 'default',
     );
     _seekFromStart = ext == 'mmf';
-    await _native.setProperty('hr-seek-demuxer-offset', _hrSeekDemuxerOffset);
+    await setProperty('hr-seek-demuxer-offset', _hrSeekDemuxerOffset);
     if (ext == 'm3u' || ext == 'pls') {
-      await _native.setProperty('load-unsafe-playlists', 'yes');
+      await setProperty('load-unsafe-playlists', 'yes');
     }
     // Disc stream readers expect a local device/image path, not URL-escaped text.
     String location;
@@ -950,7 +946,7 @@ class MpvBackend extends PlayerBackend {
     _disc = location.startsWith('dvd://') || location.startsWith('bluray://');
     _discMenu = false;
     // A title chosen on the previous disc would override the location.
-    await _native.setProperty('options/edition', 'auto');
+    await setProperty('options/edition', 'auto');
     await _applyDeinterlace();
     if (_disposed || session != _session) return;
     await _player.open(Media(location));
@@ -1005,7 +1001,7 @@ class MpvBackend extends PlayerBackend {
     if (_seekFromStart) {
       // Yamaha ADPCM in MMF has no independent packet predictor state.
       // Decode from the beginning so seeking cannot change the waveform.
-      await _native.setProperty(
+      await setProperty(
         'hr-seek-demuxer-offset',
         (position.inMicroseconds / Duration.microsecondsPerSecond + 1)
             .toString(),
@@ -1016,18 +1012,18 @@ class MpvBackend extends PlayerBackend {
       // state when the target lies in the middle of a long display set.
       if (_matroska) {
         final preroll = double.tryParse(_mkvPrerollSeconds) ?? 1;
-        await _native.setProperty(
+        await setProperty(
           'demuxer-mkv-subtitle-preroll-secs',
           (preroll > 15 ? preroll : 15).toString(),
         );
       }
       final configured = double.tryParse(_hrSeekDemuxerOffset) ?? 0;
-      await _native.setProperty(
+      await setProperty(
         'hr-seek-demuxer-offset',
         (_matroska || configured > 15 ? configured : 15).toString(),
       );
     } else {
-      await _native.setProperty('hr-seek-demuxer-offset', _hrSeekDemuxerOffset);
+      await setProperty('hr-seek-demuxer-offset', _hrSeekDemuxerOffset);
     }
     await _player.seek(position);
   }
@@ -1189,8 +1185,8 @@ class MpvBackend extends PlayerBackend {
     _sync();
     try {
       if (active) {
-        await _native.setProperty('sid', 'auto');
-        await _native.setProperty('aid', 'auto');
+        await setProperty('sid', 'auto');
+        await setProperty('aid', 'auto');
       }
       await _updateNativeSubtitleVisibility();
     } catch (error) {
@@ -1267,7 +1263,7 @@ class MpvBackend extends PlayerBackend {
     if (state == null) throw StateError('No disc is playing');
     _ended = false;
     if (!state.titles.any((title) => title.id == id && title.isMenu)) {
-      return _native.setProperty('edition', '$id');
+      return setProperty('edition', '$id');
     }
     // Discs can lack either menu, and mpv does not report that.
     for (final menu in ['title-menu', 'menu']) {
@@ -1311,7 +1307,7 @@ class MpvBackend extends PlayerBackend {
   /// Files can be marked as interlaced by mistake, so without a choice only
   /// discs are deinterlaced.
   Future<void> _applyDeinterlace() =>
-      _native.setProperty('deinterlace', switch (_deinterlace) {
+      setProperty('deinterlace', switch (_deinterlace) {
         PlayerDeinterlace.on => 'yes',
         PlayerDeinterlace.off => 'no',
         PlayerDeinterlace.auto => 'auto',
@@ -1513,7 +1509,7 @@ class MpvBackend extends PlayerBackend {
     };
     for (final MapEntry(:key, :value) in options.entries) {
       if (_disposed) return;
-      await _native.setProperty(key, value);
+      await setProperty(key, value);
     }
     _activeEnhancement = mode;
     try {
@@ -1673,7 +1669,7 @@ class MpvBackend extends PlayerBackend {
               track['external'] != true,
         );
     if (!_disposed) {
-      await _native.setProperty(
+      await setProperty(
         'sub-visibility',
         (bitmap ||
                 _discMenu ||
@@ -1684,12 +1680,12 @@ class MpvBackend extends PlayerBackend {
       );
       // A cached seek can bypass the demuxer's subtitle preroll and flush the
       // bitmap decoder without replaying its palette/object/display packets.
-      await _native.setProperty(
+      await setProperty(
         'demuxer-seekable-cache',
         _embeddedBitmapSelected ? 'no' : _seekableCacheOption,
       );
       if (!_embeddedBitmapSelected) {
-        await _native.setProperty(
+        await setProperty(
           'demuxer-mkv-subtitle-preroll-secs',
           _mkvPrerollSeconds,
         );
@@ -1839,13 +1835,11 @@ class MpvBackend extends PlayerBackend {
   @override
   bool get supportsMediaInfo => true;
   @override
-  Future<void> setAudioDelay(Duration delay) => _native.setProperty(
-    'audio-delay',
-    (delay.inMicroseconds / 1e6).toString(),
-  );
+  Future<void> setAudioDelay(Duration delay) =>
+      setProperty('audio-delay', (delay.inMicroseconds / 1e6).toString());
   @override
   Future<void> setSubtitleDelay(Duration delay) =>
-      _native.setProperty('sub-delay', (delay.inMicroseconds / 1e6).toString());
+      setProperty('sub-delay', (delay.inMicroseconds / 1e6).toString());
 
   /// Exact seeks in 4K AV1 take 2 to 3 seconds on phones.
   static const _snapshotWait = Duration(seconds: 5);
@@ -1943,13 +1937,16 @@ class MpvBackend extends PlayerBackend {
     );
   }
 
-  /// mpv property access for diagnostics and tests.
-  // The iOS render worker can need Flutter's platform thread to deliver a
-  // frame while mpv prepares a property reply.
+  /// mpv property access that never waits for mpv on Flutter's platform
+  /// thread. mpv's core can be busy for seconds, for example starting a video
+  /// output, and its render worker can need that thread to deliver a frame.
+  /// Not for mpv hooks and property observers: the reply comes after them.
   Future<String> getProperty(String name) =>
-      _native.getProperty(name, nonBlocking: Platform.isIOS);
-  Future<void> setProperty(String name, String value) =>
-      _native.setProperty(name, value);
+      _native.getProperty(name, nonBlocking: true);
+  Future<void> setProperty(String name, String value) async {
+    if (_disposed) return;
+    await _native.setProperty(name, value, nonBlocking: true);
+  }
 
   static const _inversionFilter = '@openplayx-color-invert';
   bool _colorsInverted = false;
@@ -2000,7 +1997,7 @@ class MpvBackend extends PlayerBackend {
   Future<void> setSubtitleScale(double scale) async {
     if (_disposed) return;
     _subtitleScale.value = scale;
-    await _native.setProperty('sub-scale', scale.toString());
+    await setProperty('sub-scale', scale.toString());
   }
 
   @override
