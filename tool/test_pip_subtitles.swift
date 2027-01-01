@@ -11,16 +11,24 @@ struct PictureInPictureSubtitlesTests {
   /// Where a grey frame has white letters, in points from the window's bottom.
   struct Drawn { var left = Int.max, right = -1, top = -1, bottom = Int.max, white = 0 }
 
+  /// The value, or a stop that says what the system did not give.
+  static func need<T>(_ value: T?, _ what: String) -> T {
+    guard let value else { fatalError("no \(what)") }
+    return value
+  }
+
   static func draw(_ text: String, _ name: String, scale: CGFloat = 1,
                    window: CGSize = CGSize(width: 240, height: 135),
                    width: Int = 960, height: Int = 540) -> Drawn {
-    var frame: CVPixelBuffer?
-    CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &frame)
-    CVPixelBufferLockBaseAddress(frame!, [])
-    let row = CVPixelBufferGetBytesPerRow(frame!)
-    let data = CVPixelBufferGetBaseAddress(frame!)!.assumingMemoryBound(to: UInt8.self)
+    var created: CVPixelBuffer?
+    CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &created)
+    let frame = need(created, "pixel buffer")
+    CVPixelBufferLockBaseAddress(frame, [])
+    let row = CVPixelBufferGetBytesPerRow(frame)
+    let data = need(CVPixelBufferGetBaseAddress(frame), "pixels")
+      .assumingMemoryBound(to: UInt8.self)
     for i in 0..<row * height { data[i] = i % 4 == 3 ? 255 : 120 }
-    PictureInPictureSubtitles().draw(text, scale: scale, window: window, into: frame!)
+    PictureInPictureSubtitles().draw(text, scale: scale, window: window, into: frame)
     var drawn = Drawn()
     for y in 0..<height { for x in 0..<width where data[y * row + x * 4] > 240 {
       drawn.white += 1
@@ -28,12 +36,12 @@ struct PictureInPictureSubtitlesTests {
       drawn.top = max(drawn.top, height - 1 - y); drawn.bottom = min(drawn.bottom, height - 1 - y)
     } }
     if CommandLine.arguments.count > 1 {
-      let context = CGContext(data: data, width: width, height: height, bitsPerComponent: 8,
+      let context = need(CGContext(data: data, width: width, height: height, bitsPerComponent: 8,
         bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)!
+        bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue), "context")
       let url = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent(name + ".png")
-      let file = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil)!
-      CGImageDestinationAddImage(file, context.makeImage()!, nil)
+      let file = need(CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil), "file")
+      CGImageDestinationAddImage(file, need(context.makeImage(), "image"), nil)
       CGImageDestinationFinalize(file)
     }
     return drawn
