@@ -30,7 +30,7 @@ for tool in meson ninja pkg-config python3; do
 done
 
 MPV_GIT_URL="${OPX_MPV_GIT_URL:-https://github.com/openplayx/mirror-mpv.git}"
-MPV_REVISION=9fcff174ef2ae3e8e9a8a510dab6639427273eb3
+MPV_REVISION=b8afcd019d86634ea205d80d387d1f644221adf3
 
 fingerprint="$( { echo "$target"; echo "$MPV_REVISION"; cat "$0" "$root/tool/mpv-deps.tsv" "$root/tool/android/mediakitandroidhelper.c"; cat "$ffmpeg/BUILD_FINGERPRINT" 2>/dev/null || true; } |
   { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d ' ' -f 1)"
