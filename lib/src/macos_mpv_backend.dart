@@ -327,6 +327,9 @@ class MacOSMpvBackend extends PlayerBackend {
   bool get supportsEnhancement =>
       _inner?.supportsEnhancement ?? MpvBackend.enhancementTested;
   @override
+  bool get enhancementAvailable =>
+      _inner?.enhancementAvailable ?? supportsEnhancement;
+  @override
   PlayerEnhancement get activeEnhancement =>
       _inner?.activeEnhancement ?? PlayerEnhancement.off;
   @override

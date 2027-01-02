@@ -145,4 +145,18 @@ void main() {
       expect(load.limit(off, '1080p'), off);
     });
   });
+
+  test('decodes into memory where shaders cannot read the textures', () {
+    const android = 'mediacodec,h264_mediacodec-mediacodec-copy';
+    expect(
+      enhancementHwdec(android, 'android'),
+      'h264_mediacodec-mediacodec-copy',
+    );
+    expect(enhancementHwdec('mediacodec', 'android'), 'mediacodec-copy');
+    expect(enhancementHwdec('auto', 'macos'), 'videotoolbox-copy');
+    expect(enhancementHwdec('auto', 'windows'), 'auto');
+    for (final system in ['android', 'macos', 'windows']) {
+      expect(enhancementHwdec('no', system), 'no');
+    }
+  });
 }

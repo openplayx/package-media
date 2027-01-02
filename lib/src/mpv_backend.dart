@@ -53,8 +53,8 @@ class MpvBackend extends PlayerBackend {
   /// keep a wider seekable window in cache without re-fetching over LAN.
   static int get defaultBufferSize =>
       (Platform.isMacOS || Platform.isWindows || Platform.isLinux)
-          ? 128 * 1024 * 1024
-          : 64 * 1024 * 1024;
+      ? 128 * 1024 * 1024
+      : 64 * 1024 * 1024;
 
   /// [mpvOptions] are mpv properties applied before the first media, e.g.
   /// `{'ao': 'null'}` in tests.
@@ -1348,13 +1348,27 @@ class MpvBackend extends PlayerBackend {
         null => _disc ? 'auto' : 'no',
       });
 
+  /// Whether this is a television. Only the app can tell on Android; null
+  /// until it does.
+  static bool? television;
+
   /// Only where the shaders and their speed have been tested on a real device.
-  /// The iOS simulator draws without a GPU and so without shaders.
+  /// The iOS simulator draws without a GPU and so without shaders. A test build
+  /// opens the other platforms with `OPENPLAYX_TRY_ENHANCEMENT`.
   static bool get enhancementTested =>
-      Platform.isIOS || isTvOS || Platform.isMacOS;
+      const bool.fromEnvironment('OPENPLAYX_TRY_ENHANCEMENT') ||
+      Platform.isIOS ||
+      isTvOS ||
+      Platform.isMacOS ||
+      Platform.isWindows;
 
   @override
   bool get supportsEnhancement => enhancementTested && !nativeDesktopWindow;
+
+  bool get _noGpu => _video?.softwareRendering ?? false;
+
+  @override
+  bool get enhancementAvailable => supportsEnhancement && !_noGpu;
 
   PlayerEnhancement _enhancement = PlayerEnhancement.off;
   PlayerEnhancement _activeEnhancement = PlayerEnhancement.off;
@@ -1371,7 +1385,8 @@ class MpvBackend extends PlayerBackend {
   PlayerEnhancementLimit? _enhancementLimit;
 
   @override
-  PlayerEnhancementLimit? get enhancementLimit => _enhancementLimit;
+  PlayerEnhancementLimit? get enhancementLimit =>
+      _noGpu ? PlayerEnhancementLimit.noGpu : _enhancementLimit;
 
   @override
   Map<String, PlayerEnhancement> get enhancementLimits =>
@@ -1450,7 +1465,7 @@ class MpvBackend extends PlayerBackend {
     final session = _session;
     final change = _enhancementChange.then((_) async {
       if (session != _session) return;
-      final mode = source == 'SDR'
+      final mode = source == 'SDR' && !_noGpu
           ? _enhancementLoad.limit(_enhancement, _enhancementResolution)
           : PlayerEnhancement.off;
       final limit = mode == _enhancement || source == 'unknown'
@@ -1575,16 +1590,16 @@ class MpvBackend extends PlayerBackend {
     final plain = _plainPicture ??= {
       for (final name in enhancementOptions(PlayerEnhancement.standard).keys)
         name: await getProperty(name),
-      // Shaders cannot read the rectangle textures of zero-copy decoding.
-      if (Platform.isMacOS) 'hwdec': await getProperty('hwdec'),
+      if (Platform.isMacOS || Platform.isAndroid)
+        'hwdec': await getProperty('hwdec'),
     };
     if (_disposed) return;
     final on = mode != PlayerEnhancement.off;
     final options = {
       ...plain,
       ...enhancementOptions(mode),
-      if (on && Platform.isMacOS && plain['hwdec'] != 'no')
-        'hwdec': 'videotoolbox-copy',
+      if (plain['hwdec'] case final hwdec? when on)
+        'hwdec': enhancementHwdec(hwdec, Platform.operatingSystem),
       'glsl-shaders': shaderList(shaders),
     };
     for (final MapEntry(:key, :value) in options.entries) {
@@ -1931,6 +1946,12 @@ class MpvBackend extends PlayerBackend {
   @override
   Future<void> setSubtitleDelay(Duration delay) =>
       setProperty('sub-delay', (delay.inMicroseconds / 1e6).toString());
+
+  /// Saves the picture as mpv draws it, at the size of its output: Flutter
+  /// cannot read a native surface.
+  @visibleForTesting
+  Future<void> saveWindow(String path) =>
+      _native.command(['screenshot-to-file', path, 'window']);
 
   /// Exact seeks in 4K AV1 take 2 to 3 seconds on phones.
   static const _snapshotWait = Duration(seconds: 5);

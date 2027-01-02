@@ -42,6 +42,19 @@ void main() {
     ),
   );
 
+  // Android phones without an HDR screen show a texture of Flutter.
+  if (const bool.fromEnvironment('OPX_ANDROID_TEXTURE')) {
+    final messenger = binding.defaultBinaryMessenger;
+    messenger.allMessagesHandler = (name, handler, message) {
+      if (name == channel.name &&
+          channel.codec.decodeMethodCall(message).method ==
+              'VideoOutput.HdrPrepare') {
+        return Future.value(channel.codec.encodeSuccessEnvelope(false));
+      }
+      return handler?.call(message) ?? messenger.delegate.send(name, message);
+    };
+  }
+
   for (final name in media.split(',')) {
     testWidgets('$name in every enhancement', (tester) async {
       Future<void> wait(int milliseconds) async {
@@ -103,10 +116,21 @@ void main() {
             );
             return (sample!, (status!['renderSize'] as List).cast<int>());
           }
-          final image =
-              await (boundary.currentContext!.findRenderObject()!
-                      as RenderRepaintBoundary)
-                  .toImage(pixelRatio: tester.view.devicePixelRatio);
+          late final ui.Image image;
+          if (Platform.isAndroid) {
+            // Flutter cannot read the native surface of HDR screens.
+            final shot = File('${directory.path}/$mode-window.png');
+            await backend.saveWindow(shot.path);
+            final codec = await ui.instantiateImageCodec(
+              await shot.readAsBytes(),
+            );
+            image = (await codec.getNextFrame()).image;
+          } else {
+            image =
+                await (boundary.currentContext!.findRenderObject()!
+                        as RenderRepaintBoundary)
+                    .toImage(pixelRatio: tester.view.devicePixelRatio);
+          }
           final png = await image.toByteData(format: ui.ImageByteFormat.png);
           final path = '${directory.path}/$mode.png';
           await File(path).writeAsBytes(png!.buffer.asUint8List());
@@ -125,6 +149,12 @@ void main() {
                     bytes.getUint8((y * image.width + x) * 4 + c) / 255;
               }
             }
+          }
+          if (Platform.isAndroid) {
+            return (
+              [for (var i = 0; i < sums.length; i++) sums[i] / counts[i ~/ 3]],
+              [image.width, image.height],
+            );
           }
           final rect = tester.widget<SizedBox>(
             find
@@ -161,6 +191,16 @@ void main() {
           }
           final drops =
               int.parse(await backend.getProperty('frame-drop-count')) - before;
+          // mpv leaves out a shader it cannot use without an error.
+          final passes = await backend.getProperty('vo-passes');
+          expect(passes, switch (mode) {
+            PlayerEnhancement.off => isNot(
+              anyOf(contains('FidelityFX'), contains('Anime4K')),
+            ),
+            PlayerEnhancement.standard ||
+            PlayerEnhancement.movie => contains('FidelityFX'),
+            PlayerEnhancement.anime => contains('Anime4K'),
+          }, reason: mode.name);
           // The same picture for every mode, changed while paused.
           await tester.runAsync(backend.pause);
           await tester.runAsync(() => backend.seek(const Duration(seconds: 5)));
@@ -235,6 +275,9 @@ void main() {
           errors.where(
             (line) =>
                 !line.contains('No advanced processing') &&
+                // Android's decoder on its way from one output to another.
+                !line.contains('_mediacodec: Both surface') &&
+                !line.contains('aimagereader] Failed to render buffer') &&
                 !line.contains('[lavf]'),
           ),
           isEmpty,

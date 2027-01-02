@@ -94,6 +94,11 @@ class _FakeEngine extends PlayerBackend {
       calls.add('deinterlace ${mode.name}');
   @override
   bool get supportsEnhancement => name == 'mpv';
+
+  /// Whether the CPU draws the video.
+  bool noGpu = false;
+  @override
+  bool get enhancementAvailable => supportsEnhancement && !noGpu;
   @override
   Map<String, PlayerEnhancement> enhancementLimits = const {};
   @override
@@ -569,6 +574,10 @@ void main() {
       expect(b.supportsEnhancement, MpvBackend.enhancementTested);
       await b.open(Uri.file('/m/a.mkv'));
       expect(b.enhancementAvailable, isTrue);
+      engines.last.noGpu = true;
+      expect(b.supportsEnhancement, isTrue);
+      expect(b.enhancementAvailable, isFalse);
+      engines.last.noGpu = false;
       engines.last.enhancementLimits = slow;
       await b.open(Uri.file('/m/a.mpc'));
       expect(b.enhancementAvailable, isFalse);

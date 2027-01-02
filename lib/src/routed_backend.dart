@@ -441,7 +441,7 @@ class RoutedPlayerBackend extends PlayerBackend {
       router.engines.contains(MediaEngine.mpv) && MpvBackend.enhancementTested;
   @override
   bool get enhancementAvailable =>
-      _inner?.supportsEnhancement ?? supportsEnhancement;
+      _inner?.enhancementAvailable ?? supportsEnhancement;
   @override
   PlayerEnhancement get activeEnhancement =>
       _inner?.activeEnhancement ?? PlayerEnhancement.off;

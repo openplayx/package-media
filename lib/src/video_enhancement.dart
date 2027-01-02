@@ -30,6 +30,18 @@ List<String> enhancementShaderNames(PlayerEnhancement mode) => switch (mode) {
 String shaderList(List<String> paths, {bool? windows}) =>
     paths.join(windows ?? Platform.isWindows ? ';' : ':');
 
+/// The way of decoding next to shaders, from mpv's [hwdec] without them, on
+/// [operatingSystem]. Shaders cannot read the textures of zero-copy decoding:
+/// rectangles on macOS, and RGB on Android, where mpv leaves them out without
+/// a word.
+String enhancementHwdec(String hwdec, String operatingSystem) {
+  if (hwdec == 'no') return hwdec;
+  if (operatingSystem == 'macos') return 'videotoolbox-copy';
+  if (operatingSystem != 'android') return hwdec;
+  final copies = hwdec.split(',').where((name) => name != 'mediacodec');
+  return copies.isEmpty ? 'mediacodec-copy' : copies.join(',');
+}
+
 Future<Directory>? _directory;
 
 /// The shader files of [mode]: mpv reads them from disk, not from the assets.
