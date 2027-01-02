@@ -26,6 +26,10 @@ List<String> enhancementShaderNames(PlayerEnhancement mode) => switch (mode) {
   ],
 };
 
+/// [paths] as mpv's `glsl-shaders`: Windows paths contain a colon themselves.
+String shaderList(List<String> paths, {bool? windows}) =>
+    paths.join(windows ?? Platform.isWindows ? ';' : ':');
+
 Future<Directory>? _directory;
 
 /// The shader files of [mode]: mpv reads them from disk, not from the assets.
@@ -54,41 +58,79 @@ Future<String> _shader(File file) async {
   return file.path;
 }
 
+/// The resolution class of a video, by its shorter side: `1080p`, or `1080p60`
+/// for one with about twice the pictures of a film. Videos of one class take
+/// about the same work.
+String? enhancementResolution(int? width, int? height, [double? fps]) {
+  if (width == null || height == null || width <= 0 || height <= 0) return null;
+  // Films are often cut at the top and bottom, so 1920x800 is 1080p as well.
+  final long = width > height ? width : height;
+  final short = width > height ? height : width;
+  final lines = long * 9 / 16 > short ? long * 9 / 16 : short.toDouble();
+  final rate = (fps ?? 0) > 32 ? 'p60' : 'p';
+  for (final step in const [480, 720, 1080, 1440, 2160]) {
+    if (lines <= step * 1.07) return '$step$rate';
+  }
+  return '4320$rate';
+}
+
 /// Whether the device keeps up with an enhancement. After [_seconds] seconds
-/// in a row that each dropped pictures, the next lighter mode has to do.
+/// in a row that each dropped pictures, the next lighter mode has to do, for
+/// all videos of that resolution.
 class EnhancementLoad {
   static const _seconds = 5, _drops = 3;
 
-  PlayerEnhancement? _limit;
+  /// Never changed in place: the engines share and compare it.
+  Map<String, PlayerEnhancement> limits = const {};
+
   PlayerEnhancement? _mode;
+  String? _resolution;
   int _last = 0, _bad = 0;
 
+  /// For the next video; what was learned stays.
   void reset() {
-    _limit = null;
     _mode = null;
     _bad = 0;
   }
 
+  /// Another try for videos of [resolution].
+  void forget(String? resolution) {
+    reset();
+    if (!limits.containsKey(resolution)) return;
+    limits = Map.unmodifiable({...limits}..remove(resolution));
+  }
+
   /// Once a second: mpv's count of dropped pictures while [mode] is on.
-  void sample(PlayerEnhancement mode, int dropped, {required bool steady}) {
-    final comparable = mode == _mode && dropped >= _last;
+  void sample(
+    PlayerEnhancement mode,
+    String? resolution,
+    int dropped, {
+    required bool steady,
+  }) {
+    final comparable =
+        mode == _mode && resolution == _resolution && dropped >= _last;
     final drops = dropped - _last;
     _mode = mode;
+    _resolution = resolution;
     _last = dropped;
-    if (!comparable || !steady || drops < _drops) {
+    if (resolution == null || !comparable || !steady || drops < _drops) {
       _bad = 0;
       return;
     }
     if (++_bad < _seconds) return;
     _bad = 0;
-    _limit = mode == PlayerEnhancement.standard
-        ? PlayerEnhancement.off
-        : PlayerEnhancement.standard;
+    limits = Map.unmodifiable({
+      ...limits,
+      resolution: mode == PlayerEnhancement.standard
+          ? PlayerEnhancement.off
+          : PlayerEnhancement.standard,
+    });
   }
 
-  PlayerEnhancement limit(PlayerEnhancement mode) => switch (_limit) {
-    null => mode,
-    PlayerEnhancement.off => PlayerEnhancement.off,
-    final limit => mode == PlayerEnhancement.off ? mode : limit,
-  };
+  PlayerEnhancement limit(PlayerEnhancement mode, String? resolution) =>
+      switch (limits[resolution]) {
+        null => mode,
+        PlayerEnhancement.off => PlayerEnhancement.off,
+        final limit => mode == PlayerEnhancement.off ? mode : limit,
+      };
 }

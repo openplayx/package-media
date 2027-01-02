@@ -126,6 +126,7 @@ class MacOSMpvBackend extends PlayerBackend {
         if (_deinterlace case final mode?) {
           unawaited(_inner!.setDeinterlace(mode).catchError((Object _) {}));
         }
+        _inner!.restoreEnhancementLimits(_enhancementLimits);
         if (_enhancement != PlayerEnhancement.off) {
           unawaited(
             _inner!.setEnhancement(_enhancement).catchError((Object _) {}),
@@ -323,15 +324,31 @@ class MacOSMpvBackend extends PlayerBackend {
   /// Kept here as well, so an engine created for later media gets it.
   PlayerEnhancement _enhancement = PlayerEnhancement.off;
   @override
-  bool get supportsEnhancement => _inner?.supportsEnhancement ?? false;
+  bool get supportsEnhancement =>
+      _inner?.supportsEnhancement ?? MpvBackend.enhancementTested;
   @override
   PlayerEnhancement get activeEnhancement =>
       _inner?.activeEnhancement ?? PlayerEnhancement.off;
+  @override
+  PlayerEnhancementLimit? get enhancementLimit => _inner?.enhancementLimit;
   @override
   Future<void> setEnhancement(PlayerEnhancement mode) async {
     _enhancement = mode;
     await _inner?.setEnhancement(mode);
   }
+
+  Map<String, PlayerEnhancement> _enhancementLimits = const {};
+  @override
+  Map<String, PlayerEnhancement> get enhancementLimits =>
+      _inner?.enhancementLimits ?? _enhancementLimits;
+  @override
+  void restoreEnhancementLimits(Map<String, PlayerEnhancement> limits) {
+    _enhancementLimits = Map.unmodifiable(limits);
+    _inner?.restoreEnhancementLimits(limits);
+  }
+
+  @override
+  Future<void> retryEnhancement() async => _inner?.retryEnhancement();
 
   bool _highlights = false;
   @override

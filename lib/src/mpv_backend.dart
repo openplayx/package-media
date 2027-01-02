@@ -943,6 +943,8 @@ class MpvBackend extends PlayerBackend {
       if (_disposed || session != _session) return;
     }
     _enhancementLoad.reset();
+    _enhancementResolution = null;
+    _enhancementLimit = null;
     _disc = location.startsWith('dvd://') || location.startsWith('bluray://');
     _discMenu = false;
     // A title chosen on the previous disc would override the location.
@@ -1314,11 +1316,13 @@ class MpvBackend extends PlayerBackend {
         null => _disc ? 'auto' : 'no',
       });
 
-  /// Only where it has been tested. The iOS simulator draws without a GPU and
-  /// so without shaders.
+  /// Only where the shaders and their speed have been tested on a real device.
+  /// The iOS simulator draws without a GPU and so without shaders.
+  static bool get enhancementTested =>
+      Platform.isIOS || isTvOS || Platform.isMacOS;
+
   @override
-  bool get supportsEnhancement =>
-      (Platform.isIOS || Platform.isMacOS) && !nativeDesktopWindow;
+  bool get supportsEnhancement => enhancementTested && !nativeDesktopWindow;
 
   PlayerEnhancement _enhancement = PlayerEnhancement.off;
   PlayerEnhancement _activeEnhancement = PlayerEnhancement.off;
@@ -1331,6 +1335,29 @@ class MpvBackend extends PlayerBackend {
 
   @override
   PlayerEnhancement get activeEnhancement => _activeEnhancement;
+
+  PlayerEnhancementLimit? _enhancementLimit;
+
+  @override
+  PlayerEnhancementLimit? get enhancementLimit => _enhancementLimit;
+
+  @override
+  Map<String, PlayerEnhancement> get enhancementLimits =>
+      _enhancementLoad.limits;
+
+  @override
+  void restoreEnhancementLimits(Map<String, PlayerEnhancement> limits) =>
+      _enhancementLoad.limits = Map.unmodifiable(limits);
+
+  String? _enhancementResolution;
+
+  @override
+  Future<void> retryEnhancement() async {
+    if (!supportsEnhancement) return;
+    _enhancementLoad.forget(_enhancementResolution);
+    notifyListeners();
+    await _choosePicture();
+  }
 
   @override
   Future<void> setEnhancement(PlayerEnhancement mode) async {
@@ -1378,6 +1405,11 @@ class MpvBackend extends PlayerBackend {
         final params = jsonDecode(await getProperty('video-params'));
         if (params is Map<String, dynamic>) {
           source = HdrPolicy.sourceFormat(params);
+          _enhancementResolution = enhancementResolution(
+            (params['w'] as num?)?.toInt(),
+            (params['h'] as num?)?.toInt(),
+            double.tryParse(await getProperty('container-fps')),
+          );
         }
       } catch (_) {
         // No video yet; [_sampleEnhancement] asks again.
@@ -1387,18 +1419,34 @@ class MpvBackend extends PlayerBackend {
     final change = _enhancementChange.then((_) async {
       if (session != _session) return;
       final mode = source == 'SDR'
-          ? _enhancementLoad.limit(_enhancement)
+          ? _enhancementLoad.limit(_enhancement, _enhancementResolution)
           : PlayerEnhancement.off;
+      final limit = mode == _enhancement || source == 'unknown'
+          ? null
+          : source == 'SDR'
+          ? PlayerEnhancementLimit.tooSlow
+          : PlayerEnhancementLimit.hdr;
       final highlights = source == 'SDR' && _highlights && supportsHighlights;
-      if (mode == _activeEnhancement && highlights == _activeHighlights) {
+      // A mode is never shown as the chosen one and as its replacement: a limit
+      // goes before the change, which may take a while to show, and comes
+      // after it.
+      if (!_disposed && limit == null && _enhancementLimit != null) {
+        _enhancementLimit = null;
+        notifyListeners();
+      }
+      if (mode != _activeEnhancement || highlights != _activeHighlights) {
+        Future<void> apply() async {
+          await _applyEnhancement(mode);
+          await _changeHighlights(highlights);
+        }
+
+        await (compare ? _comparePicture(apply) : apply());
+      }
+      if (_disposed || session != _session || limit == _enhancementLimit) {
         return;
       }
-      Future<void> apply() async {
-        await _applyEnhancement(mode);
-        await _changeHighlights(highlights);
-      }
-
-      await (compare ? _comparePicture(apply) : apply());
+      _enhancementLimit = limit;
+      notifyListeners();
     });
     _enhancementChange = change.catchError((Object _) {});
     await change;
@@ -1505,7 +1553,7 @@ class MpvBackend extends PlayerBackend {
       ...enhancementOptions(mode),
       if (on && Platform.isMacOS && plain['hwdec'] != 'no')
         'hwdec': 'videotoolbox-copy',
-      'glsl-shaders': shaders.join(':'),
+      'glsl-shaders': shaderList(shaders),
     };
     for (final MapEntry(:key, :value) in options.entries) {
       if (_disposed) return;
@@ -1538,9 +1586,12 @@ class MpvBackend extends PlayerBackend {
         if (_disposed || session != _session) return;
         _enhancementLoad.sample(
           _activeEnhancement,
+          _enhancementResolution,
           dropped ?? 0,
-          // Faster playback drops pictures on purpose.
+          // Faster playback drops pictures on purpose, and so does a system
+          // that covers the app or puts it away.
           steady:
+              _onScreen &&
               _player.state.playing &&
               !_player.state.buffering &&
               _player.state.rate <= 1,
@@ -1553,6 +1604,14 @@ class MpvBackend extends PlayerBackend {
       _enhancementBusy = false;
     }
   }
+
+  /// On a computer a window without the focus is still in view.
+  static bool get _onScreen => switch (WidgetsBinding.instance.lifecycleState) {
+    null || AppLifecycleState.resumed => true,
+    AppLifecycleState.inactive =>
+      Platform.isMacOS || Platform.isWindows || Platform.isLinux,
+    _ => false,
+  };
 
   String? _smoothLibrary;
   bool _smoothChecked = false;

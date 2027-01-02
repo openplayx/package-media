@@ -150,6 +150,7 @@ class RoutedPlayerBackend extends PlayerBackend {
   Future<void> _switchTo(MediaEngine engine) async {
     if (_engine == engine && _inner != null) return;
     final old = _inner;
+    _enhancementLimits = enhancementLimits;
     old?.removeListener(_forward);
     _inner = null;
     _engine = null;
@@ -168,6 +169,7 @@ class RoutedPlayerBackend extends PlayerBackend {
     if (_deinterlace case final mode?) {
       unawaited(_inner!.setDeinterlace(mode).catchError((Object _) {}));
     }
+    _inner!.restoreEnhancementLimits(_enhancementLimits);
     if (_enhancement != PlayerEnhancement.off) {
       unawaited(_inner!.setEnhancement(_enhancement).catchError((Object _) {}));
     }
@@ -433,15 +435,37 @@ class RoutedPlayerBackend extends PlayerBackend {
   /// Kept here as well, so an engine created for later media gets it.
   PlayerEnhancement _enhancement = PlayerEnhancement.off;
   @override
-  bool get supportsEnhancement => _inner?.supportsEnhancement ?? false;
+  bool get supportsEnhancement =>
+      (_inner?.supportsEnhancement ?? false) ||
+      router.engines.contains(MediaEngine.mpv) && MpvBackend.enhancementTested;
+  @override
+  bool get enhancementAvailable =>
+      _inner?.supportsEnhancement ?? supportsEnhancement;
   @override
   PlayerEnhancement get activeEnhancement =>
       _inner?.activeEnhancement ?? PlayerEnhancement.off;
+  @override
+  PlayerEnhancementLimit? get enhancementLimit => _inner?.enhancementLimit;
   @override
   Future<void> setEnhancement(PlayerEnhancement mode) async {
     _enhancement = mode;
     await _inner?.setEnhancement(mode);
   }
+
+  Map<String, PlayerEnhancement> _enhancementLimits = const {};
+  @override
+  Map<String, PlayerEnhancement> get enhancementLimits =>
+      _inner != null && enhancementAvailable
+      ? _inner!.enhancementLimits
+      : _enhancementLimits;
+  @override
+  void restoreEnhancementLimits(Map<String, PlayerEnhancement> limits) {
+    _enhancementLimits = Map.unmodifiable(limits);
+    _inner?.restoreEnhancementLimits(limits);
+  }
+
+  @override
+  Future<void> retryEnhancement() async => _inner?.retryEnhancement();
 
   bool _highlights = false;
   @override

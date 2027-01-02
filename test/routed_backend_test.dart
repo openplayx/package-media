@@ -93,7 +93,12 @@ class _FakeEngine extends PlayerBackend {
   Future<void> setDeinterlace(PlayerDeinterlace mode) async =>
       calls.add('deinterlace ${mode.name}');
   @override
-  bool get supportsEnhancement => true;
+  bool get supportsEnhancement => name == 'mpv';
+  @override
+  Map<String, PlayerEnhancement> enhancementLimits = const {};
+  @override
+  void restoreEnhancementLimits(Map<String, PlayerEnhancement> limits) =>
+      enhancementLimits = limits;
   @override
   Future<void> setEnhancement(PlayerEnhancement mode) async =>
       calls.add('enhancement ${mode.name}');
@@ -520,6 +525,35 @@ void main() {
         b.dispose();
       },
     );
+
+    test('enhancement stays offered while the other engine plays', () async {
+      const slow = {'2160p': PlayerEnhancement.standard};
+      final engines = <_FakeEngine>[];
+      _FakeEngine create(String name) {
+        final engine = _FakeEngine(name);
+        engines.add(engine);
+        return engine;
+      }
+
+      final b = RoutedPlayerBackend(
+        router: both,
+        createMpv: () => create('mpv'),
+        createVlc: () => create('vlc'),
+      );
+      addTearDown(b.dispose);
+      // The tests run where it is supported.
+      expect(b.supportsEnhancement, MpvBackend.enhancementTested);
+      await b.open(Uri.file('/m/a.mkv'));
+      expect(b.enhancementAvailable, isTrue);
+      engines.last.enhancementLimits = slow;
+      await b.open(Uri.file('/m/a.mpc'));
+      expect(b.enhancementAvailable, isFalse);
+      expect(b.supportsEnhancement, MpvBackend.enhancementTested);
+      expect(b.enhancementLimits, slow);
+      // What the device is too slow for outlives the engine.
+      await b.open(Uri.file('/m/b.mkv'));
+      expect(engines.last.enhancementLimits, slow);
+    });
 
     test('reads the disc titles of mpv', () {
       final titles = MpvBackend.discTitles([
