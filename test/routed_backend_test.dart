@@ -105,6 +105,13 @@ class _FakeEngine extends PlayerBackend {
   @override
   Future<void> setHighlights(bool enabled) async =>
       calls.add('highlights $enabled');
+
+  /// As the macOS engine, which knows only once it has opened media.
+  @override
+  bool get supportsVolumeLeveling => calls.any((c) => c.startsWith('open'));
+  @override
+  Future<void> setVolumeLeveling(PlayerVolumeLeveling mode) async =>
+      calls.add('leveling ${mode.name}');
   @override
   Widget buildVideo() => Text(name, textDirection: TextDirection.ltr);
   @override
@@ -486,6 +493,23 @@ void main() {
       await tester.pump();
       expect(find.text('vlc'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
+      b.dispose();
+    });
+
+    test('volume leveling chosen before the first media reaches an engine '
+        'that only then knows it can', () async {
+      final mpv = _FakeEngine('mpv');
+      final b = RoutedPlayerBackend(
+        router: both,
+        createMpv: () => mpv,
+        createVlc: () => _FakeEngine('vlc'),
+      );
+      await b.setVolumeLeveling(PlayerVolumeLeveling.standard);
+      expect(mpv.supportsVolumeLeveling, isFalse);
+      await b.open(Uri.parse('file:///a.mkv'));
+      expect(mpv.calls, ['leveling standard', 'open file:///a.mkv']);
+      await b.setVolumeLeveling(PlayerVolumeLeveling.off);
+      expect(mpv.calls.last, 'leveling off');
       b.dispose();
     });
 

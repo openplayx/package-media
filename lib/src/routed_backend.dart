@@ -179,8 +179,9 @@ class RoutedPlayerBackend extends PlayerBackend {
     if (_smoothMotionModel case final model?) {
       unawaited(_inner!.setSmoothMotion(model).catchError((Object _) {}));
     }
-    if (_volumeLeveling != PlayerVolumeLeveling.off &&
-        _inner!.supportsVolumeLeveling) {
+    // Without asking whether it is supported: the macOS engine only knows once
+    // it has opened media, and keeps the mode until then.
+    if (_volumeLeveling != PlayerVolumeLeveling.off) {
       unawaited(
         _inner!.setVolumeLeveling(_volumeLeveling).catchError((Object _) {}),
       );
@@ -498,9 +499,7 @@ class RoutedPlayerBackend extends PlayerBackend {
   @override
   Future<void> setVolumeLeveling(PlayerVolumeLeveling mode) async {
     _volumeLeveling = mode;
-    if (_inner?.supportsVolumeLeveling ?? false) {
-      await _inner!.setVolumeLeveling(mode);
-    }
+    await _inner?.setVolumeLeveling(mode);
   }
 
   @override
