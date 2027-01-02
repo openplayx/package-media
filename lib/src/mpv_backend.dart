@@ -16,6 +16,7 @@ import 'package:charset/charset.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'enhancement_layer.dart';
 import 'hdr_policy.dart';
 import 'loudness_normalization.dart';
 import 'volume_leveling.dart';
@@ -2021,6 +2022,7 @@ class MpvBackend extends PlayerBackend {
       softwareDecodingReason: hardwareDecoding == false
           ? _softwareReason.value
           : null,
+      enhancementLayer: await readEnhancementLayer(getProperty),
       decodedVideo: frame + dropped,
       displayedPictures: frame,
       lostPictures: dropped,
