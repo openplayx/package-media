@@ -151,11 +151,16 @@ class MpvBackend extends PlayerBackend {
       ]) {
         await _native.observeProperty(property, (_) async {
           unawaited(_loudness.refresh());
-          if (property == 'aid' || property == 'audio-out-params/format') {
+          if (property != 'duration' &&
+              property != 'seekable' &&
+              property != 'file-size') {
             unawaited(_volumeLeveling.refresh());
           }
         });
       }
+      await _native.observeProperty('audio-params/channels', (_) async {
+        unawaited(_volumeLeveling.refresh());
+      });
       await _native.observeProperty('track-list', (_) async {
         unawaited(_volumeLeveling.refresh());
       });

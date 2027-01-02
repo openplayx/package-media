@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:openplayx_playback/playback.dart' show PlayerVolumeLeveling;
@@ -16,6 +17,33 @@ class VolumeLeveling {
 
   static const label = 'openplayx-leveling';
 
+  /// How much louder the centre channel gets before a 5.1/7.1 track is mixed
+  /// down to stereo ([PlayerVolumeLeveling.strong] only).
+  static const centreGain = 1.4;
+
+  /// Channels of the mpv layouts (`audio-params/channels`) whose centre is
+  /// known to carry the dialogue.
+  static const _surroundLayouts = {
+    '5.1': ['FL', 'FR', 'FC', 'LFE', 'BL', 'BR'],
+    '5.1(side)': ['FL', 'FR', 'FC', 'LFE', 'SL', 'SR'],
+    '7.1': ['FL', 'FR', 'FC', 'LFE', 'BL', 'BR', 'SL', 'SR'],
+  };
+
+  /// The filters that raise the centre of [source], or '' when it is not a
+  /// known surround layout or [output] is not stereo.
+  ///
+  /// The layout is kept, so mpv still does the downmix and a multichannel
+  /// device connected later gets all channels. Float samples leave room for
+  /// the raised centre; `dynaudnorm` then limits the peak.
+  static String _centreBoost(String source, String output) {
+    final channels = _surroundLayouts[source];
+    if (channels == null || output != 'stereo') return '';
+    final gains = [
+      for (final c in channels) '$c=${c == 'FC' ? '$centreGain*' : ''}$c',
+    ].join('|');
+    return 'aformat=sample_fmts=fltp,pan=$source|$gains,';
+  }
+
   /// Filter specs for each active preset.
   ///
   /// - `n=1` locks channel coupling so stereo/5.1/7.1 spatial imaging stays
@@ -24,12 +52,20 @@ class VolumeLeveling {
   /// - `t=0.005` (~-46 dBFS) avoids boosting silent room-tone hiss during pauses
   ///   while still lifting quiet whispers.
   /// - `p=0.9` (~-0.9 dBFS) leaves safe peak headroom.
-  static String? filterFor(PlayerVolumeLeveling mode) => switch (mode) {
+  ///
+  /// [source] and [output] are mpv's channel layouts of the track and the
+  /// audio device.
+  static String? filterFor(
+    PlayerVolumeLeveling mode, {
+    String source = '',
+    String output = '',
+  }) => switch (mode) {
     PlayerVolumeLeveling.off => null,
     PlayerVolumeLeveling.standard =>
       '@$label:lavfi=[dynaudnorm=f=250:g=11:p=0.9:m=6:r=0.2:n=1:b=1:t=0.005]',
     PlayerVolumeLeveling.strong =>
-      '@$label:lavfi=[dynaudnorm=f=200:g=9:p=0.9:m=12:r=0.15:n=1:b=1:t=0.005]',
+      '@$label:lavfi=[${_centreBoost(source, output)}'
+          'dynaudnorm=f=200:g=9:p=0.9:m=12:r=0.15:n=1:b=1:t=0.005]',
   };
 
   /// Returns true only when mpv's `track-list` contains a real video stream,
@@ -58,7 +94,19 @@ class VolumeLeveling {
   final void Function(bool active)? _onActiveChanged;
 
   PlayerVolumeLeveling _mode = PlayerVolumeLeveling.off;
-  PlayerVolumeLeveling? _applied;
+
+  /// The filter mpv has now. The same mode has a different one when the track
+  /// or the output device has other channels.
+  String? _applied;
+
+  /// Looks again while a track starts. mpv reports only the last value of a
+  /// property, so a format that is gone for a moment and comes back the same
+  /// is no change, and nothing would call [refresh].
+  Timer? _retry;
+  int _retries = 0;
+  static const _retryInterval = Duration(milliseconds: 200);
+  static const _maxRetries = 25;
+
   bool _opened = false;
   bool _disposed = false;
   int _revision = 0;
@@ -78,6 +126,7 @@ class VolumeLeveling {
   Future<void> setMode(PlayerVolumeLeveling mode) {
     if (_mode == mode || _disposed) return Future.value();
     _mode = mode;
+    _retries = 0;
     if (mode == PlayerVolumeLeveling.off) {
       _revision++;
       return _enqueue(_removeFilter);
@@ -88,6 +137,7 @@ class VolumeLeveling {
   Future<void> setOpened(bool opened) {
     if (_disposed) return Future.value();
     _opened = opened;
+    _retries = 0;
     if (!opened) {
       _revision++;
       return _enqueue(_removeFilter);
@@ -99,6 +149,7 @@ class VolumeLeveling {
   /// negotiate passthrough (`spdif-*`) without a stale PCM filter in `af`.
   Future<void> invalidateTrack() {
     _revision++;
+    _retries = 0;
     return _enqueue(_removeFilter);
   }
 
@@ -126,22 +177,36 @@ class VolumeLeveling {
       }
       final id = int.tryParse((await _read('aid')).trim());
       final format = (await _read('audio-out-params/format')).trim();
+      // Empty until the decoder of a new track starts, while the output still
+      // has the format of the previous track. Wait for it, rather than add a
+      // filter that is replaced at once.
+      final source = (await _read('audio-params/channels')).trim();
+      final output = (await _read('audio-out-params/channels')).trim();
       final tracks = await _read('track-list');
       if (_disposed || !_opened || revision != _revision || _mode != mode) {
         return;
+      }
+      final starting =
+          id != null && id > 0 && (format.isEmpty || source.isEmpty);
+      if (!starting) {
+        _retries = 0;
+      } else if (_retries < _maxRetries && !(_retry?.isActive ?? false)) {
+        _retries++;
+        _retry = Timer(_retryInterval, () => unawaited(refresh()));
       }
       final eligible =
           id != null &&
           id > 0 &&
           format.isNotEmpty &&
           !format.startsWith('spdif') &&
+          source.isNotEmpty &&
           hasVideoTrack(tracks);
       if (!eligible) {
         await _removeFilter();
         return;
       }
-      if (_applied == mode) return;
-      final filter = filterFor(mode);
+      final filter = filterFor(mode, source: source, output: output);
+      if (_applied == filter) return;
       if (filter == null) {
         await _removeFilter();
         return;
@@ -154,7 +219,7 @@ class VolumeLeveling {
       }
       try {
         await _command(['af', 'add', filter]);
-        _applied = mode;
+        _applied = filter;
         if (!wasActive) _onActiveChanged?.call(true);
       } catch (_) {
         _applied = null;
@@ -165,6 +230,7 @@ class VolumeLeveling {
 
   Future<void> dispose() {
     _disposed = true;
+    _retry?.cancel();
     _opened = false;
     _revision++;
     return _enqueue(_removeFilter);
