@@ -21,3 +21,5 @@ flutter:
   assets:
     # integration_test/enhancement_test.dart
     - assets/enhancement/
+    # integration_test/video_switch_test.dart
+    - assets/video_switch/
