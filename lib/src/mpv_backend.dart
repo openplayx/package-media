@@ -167,6 +167,9 @@ class MpvBackend extends PlayerBackend {
     _subscriptions.addAll([
       _player.stream.playing.listen((_) => _sync()),
       _player.stream.completed.listen((done) {
+        // media_kit reports this right after it forgot the previous media.
+        if (!done) _replacing = false;
+        if (_replacing) return;
         if (done && _disc) {
           unawaited(_onDiscCompleted());
         } else {
@@ -204,7 +207,7 @@ class MpvBackend extends PlayerBackend {
         // Decoder log errors can recover (e.g. AC3 after a DVD cell seek).
         // Our media_kit fork reports fatal MPV_EVENT_END_FILE errors with
         // this prefix; only those make the playback session fail.
-        if (!message.startsWith('end-file:')) return;
+        if (!message.startsWith('end-file:') || _replacing) return;
         _error = true;
         _sync();
       }),
@@ -433,6 +436,11 @@ class MpvBackend extends PlayerBackend {
       _disposed ? Future.value() : _volumeLeveling.setMode(mode);
 
   bool _opened = false;
+
+  /// Until mpv lets go of the previous media, its state is not about the one
+  /// being opened: its end would pass for a failure to open, its position for
+  /// a start.
+  bool _replacing = false;
   bool _seekFromStart = false;
   late final String _hrSeekDemuxerOffset;
   late final String? _lavfProbeInfo;
@@ -449,7 +457,7 @@ class MpvBackend extends PlayerBackend {
   NmfAudioFile? _nmfAudio;
 
   void _sync() {
-    if (_disposed) return;
+    if (_disposed || _replacing && !_error) return;
     final s = _player.state;
     final status = _error
         ? PlaybackStatus.error
@@ -774,6 +782,26 @@ class MpvBackend extends PlayerBackend {
 
   @override
   Future<void> open(Uri uri) async {
+    _replacing = true;
+    _ended = false;
+    _error = false;
+    if (!_disposed) {
+      // As media_kit reports it once it forgot the previous media.
+      value = PlayerSnapshot(
+        status: PlaybackStatus.paused,
+        speed: value.speed,
+        volume: value.volume,
+      );
+    }
+    try {
+      await _open(uri);
+    } finally {
+      _replacing = false;
+      _sync();
+    }
+  }
+
+  Future<void> _open(Uri uri) async {
     _endComparison();
     // The next video may be HDR.
     if (_activeHighlights) await _changeHighlights(false);
@@ -786,8 +814,6 @@ class MpvBackend extends PlayerBackend {
     if (_disposed || session != _session) return;
     _readSpeedMBps = null;
     _opened = true;
-    _ended = false;
-    _error = false;
     _seekable = false;
     var target = uri;
     final rawName =
