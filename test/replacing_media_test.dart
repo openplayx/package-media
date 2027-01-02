@@ -76,6 +76,23 @@ void main() {
     }
   }, skip: skip);
 
+  test('media that plays to its end is not reported as paused first', () async {
+    await backend.open(video);
+    await until(() => plays() && backend.value.duration > Duration.zero);
+    await backend.seek(
+      backend.value.duration - const Duration(milliseconds: 400),
+    );
+    await until(plays);
+    seen.clear();
+    await until(() => backend.value.status == PlaybackStatus.ended);
+    expect(seen.map((s) => s.status), isNot(contains(PlaybackStatus.paused)));
+    // A pause that was asked for is told at once.
+    await backend.open(video);
+    await until(plays);
+    await backend.pause();
+    expect(backend.value.status, PlaybackStatus.paused);
+  }, skip: skip);
+
   for (final atEnd in [true, false]) {
     test('a broken media ${atEnd ? 'after the end' : 'during playback'} '
         'goes to the other engine', () async {

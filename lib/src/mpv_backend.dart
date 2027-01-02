@@ -171,7 +171,7 @@ class MpvBackend extends PlayerBackend {
       });
     }();
     _subscriptions.addAll([
-      _player.stream.playing.listen((_) => _sync()),
+      _player.stream.playing.listen(_onPlaying),
       _player.stream.completed.listen((done) {
         // media_kit reports this right after it forgot the previous media.
         if (!done) _replacing = false;
@@ -462,6 +462,28 @@ class MpvBackend extends PlayerBackend {
   GcAudioFile? _gcAudio;
   NmfAudioFile? _nmfAudio;
 
+  /// Whether mpv was last told to pause, and not by itself.
+  bool _pauseAsked = false;
+  bool _wasPlaying = false;
+
+  /// Runs while mpv has paused by itself. It does so at the end of a file,
+  /// right before it tells of the end: media that played to its end was never
+  /// paused, and what follows the end depends on that.
+  Timer? _ownPause;
+
+  void _onPlaying(bool playing) {
+    _ownPause?.cancel();
+    _ownPause = null;
+    if (_wasPlaying && !playing && !_pauseAsked && !_ended) {
+      _ownPause = Timer(const Duration(milliseconds: 500), () {
+        _ownPause = null;
+        _sync();
+      });
+    }
+    _wasPlaying = playing;
+    _sync();
+  }
+
   void _sync() {
     if (_disposed || _replacing && !_error) return;
     final s = _player.state;
@@ -471,7 +493,7 @@ class MpvBackend extends PlayerBackend {
         ? PlaybackStatus.ended
         : !_opened
         ? PlaybackStatus.idle
-        : s.playing || _comparing
+        : s.playing || _comparing || _ownPause != null
         ? (s.duration == Duration.zero && s.position == Duration.zero
               ? PlaybackStatus.opening
               : PlaybackStatus.playing)
@@ -789,6 +811,9 @@ class MpvBackend extends PlayerBackend {
   @override
   Future<void> open(Uri uri) async {
     _replacing = true;
+    _pauseAsked = false;
+    _ownPause?.cancel();
+    _ownPause = null;
     _ended = false;
     _error = false;
     if (!_disposed) {
@@ -1002,6 +1027,7 @@ class MpvBackend extends PlayerBackend {
   @override
   Future<void> play() async {
     if (_comparing) return; // Goes on by itself.
+    _pauseAsked = false;
     if (_ended) {
       _ended = false;
       await _player.seek(Duration.zero);
@@ -1012,6 +1038,7 @@ class MpvBackend extends PlayerBackend {
   @override
   Future<void> pause() {
     _endComparison();
+    _pauseAsked = true;
     return _player.pause();
   }
 
@@ -1021,6 +1048,8 @@ class MpvBackend extends PlayerBackend {
     await _loudness.setMedia(null);
     await _volumeLeveling.setOpened(false);
     await _player.stop();
+    _ownPause?.cancel();
+    _ownPause = null;
     _opened = false;
     _ended = false;
     _session++;
@@ -2186,6 +2215,7 @@ class MpvBackend extends PlayerBackend {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _ownPause?.cancel();
     _statsTimer.cancel();
     unawaited(_splitServer?.close());
     _splitServer = null;
